@@ -21,20 +21,18 @@ document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon
 
 const inventory = [...aircraft, ...internationalAircraft, ...heavyAircraft];
 const byId = new Map(inventory.map(item => [item.id, item]));
-const regionalOrigins = new Set([
-  'Czechoslovakia', 'France', 'Germany', 'Italy', 'Netherlands', 'Poland',
-  'Russia', 'Soviet Union', 'Spain', 'Sweden', 'United Kingdom', 'United States'
-]);
-const regionalAircraft = inventory.filter(item => item.origin.split(' / ').every(origin => regionalOrigins.has(origin)));
-const aircraftTypes = [
+const usRussianOrigins = new Set(['Russia', 'Soviet Union', 'United States']);
+const usRussianJets = inventory.filter(item =>
+  item.type === 'jets' && item.origin.split(' / ').every(origin => usRussianOrigins.has(origin)));
+const standaloneTypes = [
   { id: 'jets', title: 'Jets', description: 'Compare wings, intakes, and tail shapes.', cover: ['typhoon'] },
-  { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52'] },
-  { id: 'heavy', title: 'Bombers & Transports', description: 'Compare large aircraft by their wings, engines, and tails.', cover: ['c17', 'tu95'] }
+  { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52'] }
 ];
+const aircraftTypes = [...standaloneTypes, { id: 'heavy', title: 'Bombers & Transports' }];
 const mixedTheme = { id: 'mix', title: 'Mixed Aircraft', description: 'Practice with jets, helicopters, bombers, and transports.', cover: ['gripen', 'aw101'] };
-const regionalTheme = { id: 'regional', title: 'U.S., Russian & European Aircraft', description: 'Practice aircraft from these regions, including Soviet designs.', cover: ['rafale', 'ka-52'] };
-const themes = [...aircraftTypes, mixedTheme, regionalTheme];
-const quizTopics = [mixedTheme, ...aircraftTypes, regionalTheme];
+const usRussianTheme = { id: 'us-russian-jets', title: 'Russian & U.S. Jets', description: 'Identify U.S., Russian, and Soviet jets.', cover: ['su57', 'f22'] };
+const themes = [...standaloneTypes, mixedTheme, usRussianTheme];
+const quizTopics = [mixedTheme, ...standaloneTypes, usRussianTheme];
 const main = document.querySelector('#main');
 const storageKey = 'flightdeck.quizzes.v2';
 const progressKey = 'flightdeck.progress.v1';
@@ -115,7 +113,7 @@ function shuffle(items) {
 }
 
 function getAircraft(topic) {
-  if (topic === 'regional') return regionalAircraft;
+  if (topic === usRussianTheme.id) return usRussianJets;
   return topic === 'mix' ? inventory : inventory.filter(item => item.type === topic);
 }
 
@@ -151,7 +149,7 @@ function makeQuestions(topic, count, pool = getAircraft(topic), prioritizeNew = 
     return shuffled.sort((a, b) => Number(seen.has(a.id)) - Number(seen.has(b.id)));
   }
   let lineup = order(pool).slice(0, count);
-  if ((topic === 'mix' || topic === 'regional') && count < pool.length) {
+  if (topic === 'mix' && count < pool.length) {
     const groups = aircraftTypes.map(({ id }) => order(pool.filter(item => item.type === id)))
       .filter(group => group.length);
     const perType = Math.floor(count / groups.length);
@@ -568,7 +566,7 @@ document.addEventListener('click', event => {
     case 'review': renderReview(); break;
     case 'practice-catalog': startPractice('Aircraft library practice', catalogState.type, catalogItems()); break;
     case 'practice-missed': startPractice('Review missed aircraft', 'mix', progress.missed.map(key => byId.get(key)).filter(Boolean)); break;
-    case 'retry-misses': startPractice('Review missed aircraft', game.quiz.topic === 'regional' ? 'regional' : 'mix', game.history.filter(item => !item.correct && item.index >= 0).map(item => byId.get(item.question.photoId)).filter(Boolean)); break;
+    case 'retry-misses': startPractice('Review missed aircraft', game.quiz.topic === usRussianTheme.id ? usRussianTheme.id : 'mix', game.history.filter(item => !item.correct && item.index >= 0).map(item => byId.get(item.question.photoId)).filter(Boolean)); break;
     case 'mine': renderSaved(); break;
     case 'create': openEditor(); break;
     case 'edit': if (quiz) openEditor(quiz); break;

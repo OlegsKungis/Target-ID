@@ -49,7 +49,7 @@ h1,h2,h3,p{margin:0}
 .section-top p,.lede{margin-top:6px;color:var(--muted);line-height:1.5}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 @media(min-width:651px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(min-width:850px){#cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1024px){#cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .card{min-width:0;border:1px solid #293449;border-radius:10px;overflow:hidden;background:var(--panel)}
 .card-image{position:relative;display:flex;height:139px;overflow:hidden;background:#1a293e}
 .card-image img{width:100%;height:100%;min-width:0;object-fit:cover;object-position:center}
