@@ -147,3 +147,5 @@ legend{font-size:14px;font-weight:700;margin-bottom:8px}
 .cover-credits{padding:0 15px 12px;color:#a7b3c9}
 @media(max-width:850px){.hero{background-position:63% 46%}.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.top-inner nav{gap:4px;flex-wrap:wrap}.nav-tab{padding:7px 8px;gap:5px;font-size:13px}.nav-tab svg{width:13px;height:13px}.hero{background-position:62% 15%;min-height:395px;background-size:auto 78%}.hero h1{font-size:clamp(54px,13vw,73px)}.hero-scope{margin-top:10px}.catalog-filters,.catalog-grid{grid-template-columns:1fr}.catalog-summary{align-items:flex-start;flex-direction:column}.progress-stats .stat{padding:9px;font-size:12px}.progress-stats .stat b{font-size:26px}}
+.roster-link{border:0;background:transparent;cursor:pointer;padding:5px 0;font-family:inherit;text-decoration:underline;text-underline-offset:3px}
+.roster-link:hover{color:var(--text)}

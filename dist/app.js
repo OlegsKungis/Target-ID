@@ -19,20 +19,33 @@ function icon(name) {
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 
-const inventory = [...aircraft, ...internationalAircraft, ...heavyAircraft];
+const standardAircraft = [...aircraft, ...internationalAircraft, ...heavyAircraft];
+const extraAircraft = kvbNewTypes.map(item => ({ ...item, ...kvbPhotos[item.id][0] }));
+const inventory = [...standardAircraft, ...extraAircraft];
 const byId = new Map(inventory.map(item => [item.id, item]));
+const kvbAircraft = kvbRoster.map(id => {
+  const item = byId.get(id);
+  return kvbNames[id] ? { ...item, name: kvbNames[id] } : item;
+});
+const extraIds = new Set(extraAircraft.map(item => item.id));
+const alternatePhotos = Object.fromEntries(kvbRoster.map(id => [
+  id, [...(alternateJetPhotos[id] || []), ...(kvbPhotos[id] || []).slice(extraIds.has(id) ? 1 : 0)]
+]));
+const photoGalleries = { ...alternateJetPhotos, ...alternatePhotos };
 const usRussianOrigins = new Set(['Russia', 'Soviet Union', 'United States']);
-const usRussianJets = inventory.filter(item =>
+const usRussianJets = standardAircraft.filter(item =>
   item.type === 'jets' && (item.id === 'typhoon' || item.origin.split(' / ').every(origin => usRussianOrigins.has(origin))));
 const standaloneTypes = [
   { id: 'jets', title: 'Jets', description: 'Compare wings, intakes, and tail shapes.', cover: ['typhoon'] },
   { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52'] }
 ];
 const aircraftTypes = [...standaloneTypes, { id: 'heavy', title: 'Bombers & Transports' }];
+const catalogTypes = [...aircraftTypes, { id: 'drones', title: 'Drones' }, { id: 'tiltrotors', title: 'Tiltrotors' }];
 const mixedTheme = { id: 'mix', title: 'Mixed Aircraft', description: 'Practice with jets, helicopters, bombers, and transports.', cover: ['gripen', 'aw101'] };
 const usRussianTheme = { id: 'us-russian-jets', title: 'Russian & U.S. Jets', description: 'Identify U.S., Russian, and Soviet jets, plus the Eurofighter Typhoon.', cover: ['su57', 'f18'] };
-const themes = [...standaloneTypes, mixedTheme, usRussianTheme];
-const quizTopics = [mixedTheme, ...standaloneTypes, usRussianTheme];
+const kvbTheme = { id: 'kvb-target-id', title: 'KVB Target ID', description: 'One photo per aircraft, from the F/A-18 Hornet to the MQ-9 Reaper.', cover: ['f18', 'mq9'] };
+const themes = [kvbTheme, ...standaloneTypes, mixedTheme, usRussianTheme];
+const quizTopics = [mixedTheme, ...standaloneTypes, usRussianTheme, kvbTheme];
 const main = document.querySelector('#main');
 const storageKey = 'flightdeck.quizzes.v2';
 const progressKey = 'flightdeck.progress.v1';
@@ -114,8 +127,10 @@ function shuffle(items) {
 }
 
 function getAircraft(topic) {
+  if (topic === kvbTheme.id) return kvbAircraft;
   if (topic === usRussianTheme.id) return usRussianJets;
-  return topic === 'mix' ? inventory : inventory.filter(item => item.type === topic);
+  if (topic === 'all') return inventory;
+  return topic === 'mix' ? standardAircraft : standardAircraft.filter(item => item.type === topic);
 }
 
 function safePhoto(value) {
@@ -128,17 +143,17 @@ function safePhoto(value) {
 }
 
 function questionPhoto(question) {
-  const alternate = alternateJetPhotos[question.photoId]?.[question.photoVariant - 1];
+  const alternate = photoGalleries[question.photoId]?.[question.photoVariant - 1];
   const photo = alternate || byId.get(question.photoId);
-  return photo ? { src: photo.photo, credit: photo.credit, attribution: photo.attribution, licenseUrl: photo.licenseUrl } : { src: safePhoto(question.photoUrl) };
+  return photo ? { ...photo, src: photo.photo } : { src: safePhoto(question.photoUrl) };
 }
 
 function nextPhotoVariant(id) {
-  const alternatePhotos = alternateJetPhotos[id];
-  if (!alternatePhotos) return 0;
+  const gallery = photoGalleries[id];
+  if (!gallery?.length) return 0;
   let variants = photoRotation.get(id);
   if (!variants?.length) {
-    variants = shuffle(Array.from({ length: alternatePhotos.length + 1 }, (_, index) => index));
+    variants = shuffle(Array.from({ length: gallery.length + 1 }, (_, index) => index));
     photoRotation.set(id, variants);
   }
   return variants.pop();
@@ -149,7 +164,7 @@ function photoCredit(item) {
   const [author, license] = (item.attribution || 'Photo credit').split(' · ');
   const source = `<a href="${escapeHtml(item.credit)}" target="_blank" rel="noopener noreferrer">${escapeHtml(author)}</a>`;
   const terms = item.licenseUrl && license
-    ? ` · <a href="${escapeHtml(item.licenseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(license)}</a> · Resized`
+    ? ` · <a href="${escapeHtml(item.licenseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(license)}</a> · ${escapeHtml(item.modification || 'Resized')}`
     : license ? ' · ' + escapeHtml(license) : '';
   return source + terms;
 }
@@ -171,9 +186,12 @@ function makeQuestions(topic, count, pool = getAircraft(topic), prioritizeNew = 
   }
   const answerPool = getAircraft(topic);
   return lineup.map(item => {
-    const alternatives = shuffle(answerPool.filter(other => other.type === item.type && other.id !== item.id && (!item.family || other.family !== item.family))).slice(0, 3);
+    const candidates = shuffle(answerPool.filter(other => other.id !== item.id && (!item.family || other.family !== item.family)));
+    const preferredType = item.type === 'tiltrotors' ? 'helicopters' : item.type;
+    candidates.sort((a, b) => Number(b.type === preferredType) - Number(a.type === preferredType));
+    const alternatives = candidates.slice(0, 3);
     const choices = shuffle([item.name, ...alternatives.map(other => other.name)]);
-    return { photoId: item.id, choices, correct: choices.indexOf(item.name), note: item.note };
+    return { photoId: item.id, choices, correct: choices.indexOf(item.name), note: item.note, photoName: item.name };
   });
 }
 
@@ -225,7 +243,9 @@ function showCards() {
     return `<article class="card">
       <div class="card-image${images.length > 1 ? ' mix' : ''}">${images.map(item => `<img src="${escapeHtml(item.photo)}" referrerpolicy="no-referrer" alt="">`).join('')}</div>
       <div class="card-body"><h3>${theme.title}</h3><p>${theme.description}</p>
-        <div class="card-bottom"><span class="meta">${icon('list')} ${getAircraft(theme.id).length} aircraft</span>
+        <div class="card-bottom">${theme.id === kvbTheme.id
+          ? `<button class="roster-link meta" data-action="kvb-roster" aria-label="View all ${kvbAircraft.length} KVB aircraft">${icon('list')} ${kvbAircraft.length} aircraft</button>`
+          : `<span class="meta">${icon('list')} ${getAircraft(theme.id).length} aircraft</span>`}
         ${action('Practice', 'play', 'subtle', 'play', theme.id)}</div>
       </div>
       <div class="cover-credits photo-credit">${images.map(photoCredit).join(' / ')}</div>
@@ -239,7 +259,8 @@ function searchKey(value) {
 
 function catalogItems() {
   const query = searchKey(catalogState.query);
-  return getAircraft(catalogState.type)
+  const pool = catalogState.type === kvbTheme.id ? kvbAircraft : inventory;
+  return pool.filter(item => catalogState.type === 'mix' || catalogState.type === kvbTheme.id || item.type === catalogState.type)
     .filter(item => (!catalogState.origin || item.origin.split(' / ').includes(catalogState.origin)) &&
       (!query || searchKey(item.name + ' ' + item.origin).includes(query)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -252,7 +273,7 @@ function renderCatalog() {
     <p class="lede">Study ${inventory.length} postwar military aircraft and the features that distinguish them.</p></div></div>
     <div class="panel catalog-filters">
       <label class="field">Search aircraft<input id="catalog-search" type="search" placeholder="Aircraft name or country" value="${escapeHtml(catalogState.query)}"></label>
-      <label class="field">Aircraft type<select id="catalog-type"><option value="mix">All types</option>${aircraftTypes.map(theme => `<option value="${theme.id}" ${theme.id === catalogState.type ? 'selected' : ''}>${theme.title}</option>`).join('')}</select></label>
+      <label class="field">Aircraft set<select id="catalog-type"><option value="mix">All aircraft</option>${[kvbTheme, ...catalogTypes].map(theme => `<option value="${theme.id}" ${theme.id === catalogState.type ? 'selected' : ''}>${theme.title}</option>`).join('')}</select></label>
       <label class="field">Design origin<select id="catalog-origin"><option value="">All origins</option>${origins.map(origin => `<option ${origin === catalogState.origin ? 'selected' : ''}>${escapeHtml(origin)}</option>`).join('')}</select></label>
     </div>
     <div class="catalog-summary"><p class="meta" id="catalog-count" role="status"></p>${action('Practice this set', 'practice-catalog', 'subtle', 'play')}</div>
@@ -375,7 +396,7 @@ function answerQuestion(index) {
   const photo = questionPhoto(question);
   const item = byId.get(question.photoId);
   const caption = main.querySelector('#photo-caption');
-  caption.innerHTML = `<strong>${escapeHtml(item?.name || question.choices[question.correct])}</strong>
+  caption.innerHTML = `<strong>${escapeHtml(question.photoName || item?.name || question.choices[question.correct])}</strong>
     <span>${escapeHtml(item?.origin || question.origin || 'Origin not specified')}</span>`;
   caption.hidden = false;
   feedback.hidden = false;
@@ -410,7 +431,8 @@ function renderResults() {
 
 function startPractice(title, topic, pool = getAircraft(topic)) {
   const standardRound = themes.some(theme => theme.title === title);
-  const limit = standardRound && topic !== usRussianTheme.id ? Math.min(roundLength, pool.length) : pool.length;
+  const fullRound = topic === usRussianTheme.id || topic === kvbTheme.id;
+  const limit = standardRound && !fullRound ? Math.min(roundLength, pool.length) : pool.length;
   const questions = makeQuestions(topic, limit, pool, standardRound);
   for (const question of questions) {
     question.photoVariant = nextPhotoVariant(question.photoId);
@@ -569,6 +591,10 @@ document.addEventListener('click', event => {
   switch (task) {
     case 'home': renderHome(); break;
     case 'catalog': renderCatalog(); break;
+    case 'kvb-roster':
+      catalogState = { query: '', type: kvbTheme.id, origin: '', limit: pageSize };
+      renderCatalog();
+      break;
     case 'catalog-more': {
       const firstNewCard = catalogState.limit;
       catalogState.limit += pageSize;
@@ -581,9 +607,15 @@ document.addEventListener('click', event => {
       break;
     }
     case 'review': renderReview(); break;
-    case 'practice-catalog': startPractice('Aircraft library practice', catalogState.type, catalogItems()); break;
-    case 'practice-missed': startPractice('Review missed aircraft', 'mix', progress.missed.map(key => byId.get(key)).filter(Boolean)); break;
-    case 'retry-misses': startPractice('Review missed aircraft', game.quiz.topic === usRussianTheme.id ? usRussianTheme.id : 'mix', game.history.filter(item => !item.correct && item.index >= 0).map(item => byId.get(item.question.photoId)).filter(Boolean)); break;
+    case 'practice-catalog': startPractice('Aircraft library practice', catalogState.type === kvbTheme.id ? kvbTheme.id : 'all', catalogItems()); break;
+    case 'practice-missed': startPractice('Review missed aircraft', 'all', progress.missed.map(key => byId.get(key)).filter(Boolean)); break;
+    case 'retry-misses': {
+      const topic = game.quiz.topic;
+      const pool = new Map(getAircraft(topic).map(item => [item.id, item]));
+      const missed = game.history.filter(item => !item.correct && item.index >= 0).map(item => pool.get(item.question.photoId)).filter(Boolean);
+      startPractice('Review missed aircraft', topic, missed);
+      break;
+    }
     case 'mine': renderSaved(); break;
     case 'create': openEditor(); break;
     case 'edit': if (quiz) openEditor(quiz); break;
@@ -665,4 +697,5 @@ document.addEventListener('keydown', event => {
 });
 
 updateReviewCount();
-renderHome(false);
+if (window.location?.hash === '#kvb-target-id') startPractice(kvbTheme.title, kvbTheme.id);
+else renderHome(false);
