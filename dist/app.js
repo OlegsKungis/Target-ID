@@ -21,10 +21,16 @@ document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon
 
 const inventory = [...aircraft, ...internationalAircraft];
 const byId = new Map(inventory.map(item => [item.id, item]));
+const regionalOrigins = new Set([
+  'Czechoslovakia', 'France', 'Germany', 'Italy', 'Netherlands', 'Poland',
+  'Russia', 'Soviet Union', 'Spain', 'Sweden', 'United Kingdom', 'United States'
+]);
+const regionalAircraft = inventory.filter(item => item.origin.split(' / ').every(origin => regionalOrigins.has(origin)));
 const themes = [
-  { id: 'jets', title: 'Jets', description: 'Compare wings, intakes, and tail shapes.', cover: ['typhoon', 'rafale', 'f16'] },
-  { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52', 'mi-24', 'ah64'] },
-  { id: 'mix', title: 'Jets + Helicopters', description: 'Practice recognizing both aircraft types in one session.', cover: ['gripen', 'f22', 'aw101', 'uh60'] }
+  { id: 'jets', title: 'Jets', description: 'Compare wings, intakes, and tail shapes.', cover: ['typhoon'] },
+  { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52'] },
+  { id: 'mix', title: 'Jets + Helicopters', description: 'Practice recognizing both aircraft types in one session.', cover: ['gripen', 'aw101'] },
+  { id: 'regional', title: 'U.S., Russian & European Aircraft', description: 'Identify jets and helicopters, including Soviet designs.', cover: ['rafale', 'ka-52'] }
 ];
 
 const main = document.querySelector('#main');
@@ -107,6 +113,7 @@ function shuffle(items) {
 }
 
 function getAircraft(topic) {
+  if (topic === 'regional') return regionalAircraft;
   return topic === 'mix' ? inventory : inventory.filter(item => item.type === topic);
 }
 
@@ -142,15 +149,16 @@ function makeQuestions(topic, count, pool = getAircraft(topic), prioritizeNew = 
     return shuffled.sort((a, b) => Number(seen.has(a.id)) - Number(seen.has(b.id)));
   }
   let lineup = order(pool).slice(0, count);
-  if (topic === 'mix' && count < pool.length) {
+  if ((topic === 'mix' || topic === 'regional') && count < pool.length) {
     const jets = order(pool.filter(item => item.type === 'jets'));
     const helicopters = order(pool.filter(item => item.type === 'helicopters'));
     const half = Math.floor(count / 2);
     const balanced = [...jets.splice(0, half), ...helicopters.splice(0, half)];
     lineup = shuffle([...balanced, ...order([...jets, ...helicopters]).slice(0, count - balanced.length)]);
   }
+  const answerPool = getAircraft(topic);
   return lineup.map(item => {
-    const alternatives = shuffle(getAircraft(item.type).filter(other => other.id !== item.id && (!item.family || other.family !== item.family))).slice(0, 3);
+    const alternatives = shuffle(answerPool.filter(other => other.type === item.type && other.id !== item.id && (!item.family || other.family !== item.family))).slice(0, 3);
     const choices = shuffle([item.name, ...alternatives.map(other => other.name)]);
     return { photoId: item.id, choices, correct: choices.indexOf(item.name), note: item.note };
   });
@@ -200,15 +208,14 @@ function renderHome(focus = true) {
 
 function showCards() {
   main.querySelector('#cards').innerHTML = themes.map(theme => {
-    const covers = theme.cover.map(id => byId.get(id)).filter(Boolean);
-    const images = theme.id === 'mix' ? [covers.find(item => item.type === 'jets'), covers.find(item => item.type === 'helicopters')] : covers.slice(0, 1);
+    const images = theme.cover.map(id => byId.get(id)).filter(Boolean);
     return `<article class="card">
-      <div class="card-image ${theme.id}">${images.filter(Boolean).map(item => `<img src="${escapeHtml(item.photo)}" referrerpolicy="no-referrer" alt="">`).join('')}</div>
+      <div class="card-image${images.length > 1 ? ' mix' : ''}">${images.map(item => `<img src="${escapeHtml(item.photo)}" referrerpolicy="no-referrer" alt="">`).join('')}</div>
       <div class="card-body"><h3>${theme.title}</h3><p>${theme.description}</p>
         <div class="card-bottom"><span class="meta">${icon('list')} ${getAircraft(theme.id).length} aircraft</span>
         ${action('Practice', 'play', 'subtle', 'play', theme.id)}</div>
       </div>
-      <div class="cover-credits photo-credit">${images.filter(Boolean).map(photoCredit).join(' / ')}</div>
+      <div class="cover-credits photo-credit">${images.map(photoCredit).join(' / ')}</div>
     </article>`;
   }).join('');
 }
@@ -546,7 +553,7 @@ document.addEventListener('click', event => {
     case 'review': renderReview(); break;
     case 'practice-catalog': startPractice('Aircraft library practice', catalogState.type, catalogItems()); break;
     case 'practice-missed': startPractice('Review missed aircraft', 'mix', progress.missed.map(key => byId.get(key)).filter(Boolean)); break;
-    case 'retry-misses': startPractice('Review missed aircraft', 'mix', game.history.filter(item => !item.correct && item.index >= 0).map(item => byId.get(item.question.photoId)).filter(Boolean)); break;
+    case 'retry-misses': startPractice('Review missed aircraft', game.quiz.topic === 'regional' ? 'regional' : 'mix', game.history.filter(item => !item.correct && item.index >= 0).map(item => byId.get(item.question.photoId)).filter(Boolean)); break;
     case 'mine': renderSaved(); break;
     case 'create': openEditor(); break;
     case 'edit': if (quiz) openEditor(quiz); break;
