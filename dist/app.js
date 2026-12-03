@@ -30,7 +30,7 @@ const standaloneTypes = [
 ];
 const aircraftTypes = [...standaloneTypes, { id: 'heavy', title: 'Bombers & Transports' }];
 const mixedTheme = { id: 'mix', title: 'Mixed Aircraft', description: 'Practice with jets, helicopters, bombers, and transports.', cover: ['gripen', 'aw101'] };
-const usRussianTheme = { id: 'us-russian-jets', title: 'Russian & U.S. Jets', description: 'Identify U.S., Russian, and Soviet jets.', cover: ['su57', 'f22'] };
+const usRussianTheme = { id: 'us-russian-jets', title: 'Russian & U.S. Jets', description: 'Identify every aircraft in the set in a single round.', cover: ['su57', 'f18'] };
 const themes = [...standaloneTypes, mixedTheme, usRussianTheme];
 const quizTopics = [mixedTheme, ...standaloneTypes, usRussianTheme];
 const main = document.querySelector('#main');
@@ -127,8 +127,9 @@ function safePhoto(value) {
 }
 
 function questionPhoto(question) {
-  const builtIn = byId.get(question.photoId);
-  return builtIn ? { src: builtIn.photo, credit: builtIn.credit, attribution: builtIn.attribution, licenseUrl: builtIn.licenseUrl } : { src: safePhoto(question.photoUrl) };
+  const alternate = question.useAlternatePhoto && alternateJetPhotos[question.photoId];
+  const photo = alternate || byId.get(question.photoId);
+  return photo ? { src: photo.photo, credit: photo.credit, attribution: photo.attribution, licenseUrl: photo.licenseUrl } : { src: safePhoto(question.photoUrl) };
 }
 
 function photoCredit(item) {
@@ -397,8 +398,12 @@ function renderResults() {
 
 function startPractice(title, topic, pool = getAircraft(topic)) {
   const standardRound = themes.some(theme => theme.title === title);
-  const limit = standardRound ? Math.min(roundLength, pool.length) : pool.length;
-  startQuiz({ title, topic, pool, track: true, questions: makeQuestions(topic, limit, pool, standardRound) });
+  const limit = standardRound && topic !== usRussianTheme.id ? Math.min(roundLength, pool.length) : pool.length;
+  const questions = makeQuestions(topic, limit, pool, standardRound);
+  for (const question of questions) {
+    if (alternateJetPhotos[question.photoId]) question.useAlternatePhoto = Math.random() < 0.5;
+  }
+  startQuiz({ title, topic, pool, track: true, questions });
 }
 
 function emptyQuestion() {

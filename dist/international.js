@@ -750,8 +750,8 @@ const internationalAircraft = [
     "name": "MiG-21",
     "origin": "Soviet Union",
     "photo": "photos/mig21.webp",
-    "credit": "https://commons.wikimedia.org/wiki/File:Mig-21_Fishbed.jpg",
-    "attribution": "Lt. Col. Joe B. Myers, U.S. Army · Public domain",
+    "credit": "https://commons.wikimedia.org/wiki/File:VPAF_MiG-21_landing_with_chute.jpg",
+    "attribution": "USAF · Public domain",
     "note": "Look for the pointed cone inside the circular nose intake and small triangular wings.",
     "family": "fishbed"
   },
@@ -1082,8 +1082,8 @@ const internationalAircraft = [
     "name": "Sukhoi Su-7",
     "origin": "Soviet Union",
     "photo": "photos/su7.webp",
-    "credit": "https://commons.wikimedia.org/wiki/File:Su-7_Fitter_A.jpg",
-    "attribution": "U.S. Air Force · Public domain",
+    "credit": "https://commons.wikimedia.org/wiki/File:Su-7B_Fitter_A.jpg",
+    "attribution": "U.S. Air Force, cropped by F l a n k e r · Public domain",
     "note": "A long, tube-shaped fuselage leads into a circular nose intake. The sharply swept wings have fixed roots.",
     "family": "fitter"
   },
