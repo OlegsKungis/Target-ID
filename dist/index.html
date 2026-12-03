@@ -4,43 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1019">
-  <meta name="description" content="Play timed military aircraft quizzes or build one of your own.">
-  <title>Flightdeck · Military Aviation Quiz</title>
+  <meta name="description" content="Learn to recognize military jets and helicopters from around the world. Browse aircraft photos, practice identification, and review missed answers.">
+  <title>Flightdeck · Aircraft Recognition</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="aircraft.js"></script>
+  <script defer src="international.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <header class="top">
     <div class="top-inner">
-      <button class="brand" data-action="home" aria-label="Flightdeck home"><span class="brand-mark" data-icon="plane"></span><span>FLIGHT<span class="brand-accent">DECK</span><small>AVIATION QUIZ</small></span></button>
+      <button class="brand" data-action="home" aria-label="Flightdeck home"><span class="brand-mark" data-icon="plane"></span><span>FLIGHT<span class="brand-accent">DECK</span><small>AIRCRAFT RECOGNITION</small></span></button>
       <nav aria-label="Main navigation">
-        <button class="nav-tab active" data-action="home"><span data-icon="compass"></span>Explore</button>
-        <button class="nav-tab" data-action="mine"><span data-icon="folder"></span>My quizzes</button>
+        <button class="nav-tab active" data-action="home"><span data-icon="compass"></span>Practice</button>
+        <button class="nav-tab" data-action="catalog"><span data-icon="list"></span>Aircraft library</button>
+        <button class="nav-tab" data-action="review"><span data-icon="repeat"></span>Review<span class="nav-count" id="nav-count" hidden></span></button>
       </nav>
-      <button class="button primary top-create" data-action="create"><span data-icon="plus"></span>Create quiz</button>
+      <button class="button subtle top-create" data-action="mine"><span data-icon="folder"></span>My quizzes</button>
     </div>
   </header>
   <main id="main" class="shell"></main>
-  <footer class="footer"><div><span class="footer-brand"><span data-icon="plane"></span>FLIGHTDECK</span><span>Military aviation quiz</span></div></footer>
+  <footer class="footer"><div><span class="footer-brand"><span data-icon="plane"></span>FLIGHTDECK</span><span>Aircraft recognition training</span></div></footer>
   <template id="home">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <div class="eyebrow"><span class="signal"></span>THE AVIATION QUIZ</div>
-        <h1 id="hero-title">Know your<br>aircraft<span>.</span></h1>
-        <p>Can you identify military jets and helicopters from a photo? Play a timed round or create one of your own.</p>
+        <h1 id="hero-title">Train your<br>aircraft eye<span>.</span></h1>
+        <p>Learn to identify military jets and helicopters from around the world, one photo at a time.</p>
+        <div id="catalog-scope" class="hero-scope"></div>
         <div class="hero-actions">
-          <button class="button primary" data-action="play" data-id="mix"><span data-icon="play"></span>Play mixed quiz</button>
-          <button class="button secondary" data-action="create"><span data-icon="plus"></span>Create a quiz</button>
+          <button class="button primary" data-action="play" data-id="mix"><span data-icon="play"></span>Start mixed practice</button>
+          <button class="button secondary" data-action="catalog"><span data-icon="list"></span>Browse aircraft</button>
         </div>
       </div>
-      <div class="hero-tag"><span data-icon="crosshair"></span><div><small>AIRCRAFT SPOTLIGHT</small><strong>F-22 RAPTOR</strong></div></div>
+      <div class="hero-tag"><span data-icon="crosshair"></span><div><small>FEATURED AIRCRAFT</small><strong id="feature-name">F-22 RAPTOR</strong><div id="feature-credit" class="photo-credit"></div></div></div>
     </section>
     <section class="library" aria-labelledby="library-title">
       <div class="section-top">
-        <div><h2 id="library-title">Quiz library</h2><p>Choose the aircraft you want to identify.</p></div>
+        <div><h2 id="library-title">Practice modes</h2><p>Identify the aircraft in each photo at your own pace.</p></div>
       </div>
       <div class="cards" id="cards"></div>
+    </section>
+    <section class="library" aria-labelledby="progress-title">
+      <div class="section-top"><div><h2 id="progress-title">Your progress</h2></div><button class="button subtle" data-action="review">Review missed aircraft</button></div>
+      <div class="stats progress-stats" id="practice-stats"></div>
     </section>
   </template>
 </body>

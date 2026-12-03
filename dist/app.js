@@ -8,6 +8,7 @@ const icons = {
   play: '<path fill="currentColor" stroke="none" d="M7 4.5a1 1 0 0 1 1.5-.85l12 7.5a1 1 0 0 1 0 1.7l-12 7.5A1 1 0 0 1 7 19.5z"/>',
   crosshair: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/>',
   list: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',
+  repeat: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.2 8a7 7 0 0 1 11.6-2l3.2 3M4 15l3.2 3A7 7 0 0 0 18.8 16"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>'
 };
@@ -18,21 +19,65 @@ function icon(name) {
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 
+const inventory = [...aircraft, ...internationalAircraft];
+const byId = new Map(inventory.map(item => [item.id, item]));
 const themes = [
-  { id: 'jets', title: 'Jets', description: 'Identify military jets by their distinctive shapes.', cover: ['f16'] },
-  { id: 'helicopters', title: 'Helicopters', description: 'Recognize military helicopters from photos.', cover: ['ah64'] },
-  { id: 'mix', title: 'Jets + Helicopters', description: 'Switch between both aircraft types in one round.', cover: ['f22', 'uh60'] }
+  { id: 'jets', title: 'Jets', description: 'Compare wings, intakes, and tail shapes.', cover: ['typhoon', 'rafale', 'f16'] },
+  { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52', 'mi-24', 'ah64'] },
+  { id: 'mix', title: 'Jets + Helicopters', description: 'Practice recognizing both aircraft types in one session.', cover: ['gripen', 'f22', 'aw101', 'uh60'] }
 ];
 
-const timeChoices = [10, 15, 20, 30, 45, 60];
 const main = document.querySelector('#main');
 const storageKey = 'flightdeck.quizzes.v2';
+const progressKey = 'flightdeck.progress.v1';
+const roundLength = 12;
+const pageSize = 24;
+const origins = [...new Set(inventory.flatMap(item => item.origin.split(' / ')))].sort((a, b) => a.localeCompare(b));
 let saved = readSaved();
+let progress = readProgress();
+let catalogState = { query: '', type: 'mix', origin: '', limit: pageSize };
 let view = '';
 let game;
-let timer;
 let draft;
 let photoTimeout;
+
+function readProgress() {
+  const clean = { answered: 0, correct: 0, missed: [], seen: [] };
+  try {
+    const data = JSON.parse(localStorage.getItem(progressKey));
+    if (!data || !Array.isArray(data.missed)) return clean;
+    return {
+      answered: Number.isSafeInteger(data.answered) && data.answered >= 0 ? data.answered : 0,
+      correct: Number.isSafeInteger(data.correct) && data.correct >= 0 ? data.correct : 0,
+      missed: [...new Set(data.missed.filter(id => byId.has(id)))],
+      seen: Array.isArray(data.seen) ? [...new Set(data.seen.filter(id => byId.has(id)))] : []
+    };
+  } catch {
+    return clean;
+  }
+}
+
+function updateReviewCount() {
+  const label = document.querySelector('#nav-count');
+  label.hidden = !progress.missed.length;
+  label.textContent = progress.missed.length;
+}
+
+function recordAnswer(id, correct) {
+  progress.answered++;
+  if (correct) progress.correct++;
+  if (byId.has(id)) {
+    if (!progress.seen.includes(id)) progress.seen.push(id);
+    if (correct) progress.missed = progress.missed.filter(item => item !== id);
+    else if (!progress.missed.includes(id)) progress.missed.push(id);
+  }
+  try {
+    localStorage.setItem(progressKey, JSON.stringify(progress));
+  } catch {
+    // Keep progress available for the current page when browser storage is unavailable.
+  }
+  updateReviewCount();
+}
 
 function readSaved() {
   try {
@@ -62,7 +107,7 @@ function shuffle(items) {
 }
 
 function getAircraft(topic) {
-  return topic === 'mix' ? aircraft : aircraft.filter(item => item.type === topic);
+  return topic === 'mix' ? inventory : inventory.filter(item => item.type === topic);
 }
 
 function safePhoto(value) {
@@ -75,23 +120,39 @@ function safePhoto(value) {
 }
 
 function questionPhoto(question) {
-  const builtIn = aircraft.find(item => item.id === question.photoId);
-  return builtIn ? { src: builtIn.photo, credit: builtIn.credit } : { src: safePhoto(question.photoUrl) };
+  const builtIn = byId.get(question.photoId);
+  return builtIn ? { src: builtIn.photo, credit: builtIn.credit, attribution: builtIn.attribution, licenseUrl: builtIn.licenseUrl } : { src: safePhoto(question.photoUrl) };
 }
 
-function makeQuestions(topic, count) {
-  const inventory = getAircraft(topic);
-  let lineup = shuffle(inventory);
-  if (topic === 'mix') {
-    const jets = shuffle(getAircraft('jets'));
-    const helicopters = shuffle(getAircraft('helicopters'));
-    const pairs = jets.flatMap((jet, index) => shuffle([jet, helicopters[index]]));
-    lineup = shuffle(pairs.slice(0, count));
+function photoCredit(item) {
+  if (!item.credit) return '';
+  const [author, license] = (item.attribution || 'Photo credit').split(' · ');
+  const source = `<a href="${escapeHtml(item.credit)}" target="_blank" rel="noopener noreferrer">${escapeHtml(author)}</a>`;
+  const terms = item.licenseUrl && license
+    ? ` · <a href="${escapeHtml(item.licenseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(license)}</a> · Resized`
+    : license ? ' · ' + escapeHtml(license) : '';
+  return source + terms;
+}
+
+function makeQuestions(topic, count, pool = getAircraft(topic), prioritizeNew = false) {
+  function order(items) {
+    const shuffled = shuffle(items);
+    if (!prioritizeNew) return shuffled;
+    const seen = new Set(progress.seen);
+    return shuffled.sort((a, b) => Number(seen.has(a.id)) - Number(seen.has(b.id)));
   }
-  return lineup.slice(0, count).map(item => {
-    const alternatives = shuffle(getAircraft(item.type).filter(other => other.id !== item.id)).slice(0, 3);
+  let lineup = order(pool).slice(0, count);
+  if (topic === 'mix' && count < pool.length) {
+    const jets = order(pool.filter(item => item.type === 'jets'));
+    const helicopters = order(pool.filter(item => item.type === 'helicopters'));
+    const half = Math.floor(count / 2);
+    const balanced = [...jets.splice(0, half), ...helicopters.splice(0, half)];
+    lineup = shuffle([...balanced, ...order([...jets, ...helicopters]).slice(0, count - balanced.length)]);
+  }
+  return lineup.map(item => {
+    const alternatives = shuffle(getAircraft(item.type).filter(other => other.id !== item.id && (!item.family || other.family !== item.family))).slice(0, 3);
     const choices = shuffle([item.name, ...alternatives.map(other => other.name)]);
-    return { photoId: item.id, choices, correct: choices.indexOf(item.name), note: item.note, time: 20 };
+    return { photoId: item.id, choices, correct: choices.indexOf(item.name), note: item.note };
   });
 }
 
@@ -100,7 +161,6 @@ function action(label, name, className = 'subtle', symbol, id) {
 }
 
 function switchView(name) {
-  clearInterval(timer);
   clearTimeout(photoTimeout);
   view = name;
   document.querySelectorAll('.nav-tab').forEach(button => {
@@ -125,38 +185,118 @@ function renderHome(focus = true) {
   main.replaceChildren(document.querySelector('#home').content.cloneNode(true));
   main.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
   showCards();
+  const featured = inventory.find(item => /^rafale/.test(item.id)) || byId.get('f22');
+  main.querySelector('.hero').style.setProperty('--hero-image', 'url("' + featured.photo + '")');
+  main.querySelector('#feature-name').textContent = featured.name.toUpperCase();
+  main.querySelector('#feature-credit').innerHTML = photoCredit(featured);
+  main.querySelector('#catalog-scope').textContent = inventory.length + ' aircraft across ' + origins.length + ' design origins';
+  const accuracy = progress.answered ? Math.round(progress.correct / progress.answered * 100) + '%' : '–';
+  main.querySelector('#practice-stats').innerHTML = `
+    <div class="stat"><b>${progress.seen.length} / ${inventory.length}</b>Aircraft seen</div>
+    <div class="stat"><b>${accuracy}</b>Accuracy</div>
+    <div class="stat"><b>${progress.missed.length}</b>To review</div>`;
   if (focus) focusHeading();
 }
 
 function showCards() {
-  main.querySelector('#cards').innerHTML = themes.map(theme => `
-    <article class="card">
-      <div class="card-image ${theme.id}">${theme.cover.map(id => `<img src="${escapeHtml(aircraft.find(item => item.id === id).photo)}" referrerpolicy="no-referrer" alt="">`).join('')}</div>
+  main.querySelector('#cards').innerHTML = themes.map(theme => {
+    const covers = theme.cover.map(id => byId.get(id)).filter(Boolean);
+    const images = theme.id === 'mix' ? [covers.find(item => item.type === 'jets'), covers.find(item => item.type === 'helicopters')] : covers.slice(0, 1);
+    return `<article class="card">
+      <div class="card-image ${theme.id}">${images.filter(Boolean).map(item => `<img src="${escapeHtml(item.photo)}" referrerpolicy="no-referrer" alt="">`).join('')}</div>
       <div class="card-body"><h3>${theme.title}</h3><p>${theme.description}</p>
-        <div class="card-bottom"><span class="meta">${icon('list')} ${getAircraft(theme.id).length} questions</span>
-        ${action('Play quiz', 'play', 'subtle', 'play', theme.id)}</div>
+        <div class="card-bottom"><span class="meta">${icon('list')} ${getAircraft(theme.id).length} aircraft</span>
+        ${action('Practice', 'play', 'subtle', 'play', theme.id)}</div>
       </div>
-    </article>`).join('');
+      <div class="cover-credits photo-credit">${images.filter(Boolean).map(photoCredit).join(' / ')}</div>
+    </article>`;
+  }).join('');
+}
+
+function searchKey(value) {
+  return value.toLocaleLowerCase().normalize('NFD').replace(/\p{Mark}|[^\p{Letter}\p{Number}]/gu, '');
+}
+
+function catalogItems() {
+  const query = searchKey(catalogState.query);
+  return getAircraft(catalogState.type)
+    .filter(item => (!catalogState.origin || item.origin.split(' / ').includes(catalogState.origin)) &&
+      (!query || searchKey(item.name + ' ' + item.origin).includes(query)))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+function renderCatalog() {
+  switchView('catalog');
+  main.innerHTML = `<section class="catalog">
+    <div class="view-head"><div><h1 class="view-title">Aircraft library</h1>
+    <p class="lede">Study ${inventory.length} postwar military aircraft and the features that distinguish them.</p></div></div>
+    <div class="panel catalog-filters">
+      <label class="field">Search aircraft<input id="catalog-search" type="search" placeholder="Aircraft name or country" value="${escapeHtml(catalogState.query)}"></label>
+      <label class="field">Aircraft type<select id="catalog-type">${[themes[2], themes[0], themes[1]].map(theme => `<option value="${theme.id}" ${theme.id === catalogState.type ? 'selected' : ''}>${theme.title}</option>`).join('')}</select></label>
+      <label class="field">Design origin<select id="catalog-origin"><option value="">All origins</option>${origins.map(origin => `<option ${origin === catalogState.origin ? 'selected' : ''}>${escapeHtml(origin)}</option>`).join('')}</select></label>
+    </div>
+    <div class="catalog-summary"><p class="meta" id="catalog-count" role="status"></p>${action('Practice this set', 'practice-catalog', 'subtle', 'play')}</div>
+    <div class="cards catalog-grid" id="catalog-grid"></div>
+    <div id="catalog-pagination" class="catalog-pagination"></div>
+  </section>`;
+  showCatalogItems();
+  focusHeading();
+}
+
+function studyCard(item) {
+  return `<article class="card study-card">
+    <div class="study-photo"><img loading="lazy" decoding="async" src="${escapeHtml(item.photo)}" alt="${escapeHtml(item.name)}" referrerpolicy="no-referrer"></div>
+    <div class="card-body">
+      <div class="study-origin">${escapeHtml(item.origin)}</div>
+      <h2>${escapeHtml(item.name)}</h2>
+      <p>${escapeHtml(item.note)}</p>
+      <div class="photo-credit">${photoCredit(item)}</div>
+    </div>
+  </article>`;
+}
+
+function showCatalogItems() {
+  const results = catalogItems();
+  const showing = results.slice(0, catalogState.limit);
+  main.querySelector('#catalog-count').textContent = results.length
+    ? 'Showing ' + showing.length + ' of ' + results.length + ' aircraft'
+    : 'No aircraft match these filters.';
+  main.querySelector('[data-action="practice-catalog"]').disabled = !results.length;
+  main.querySelector('#catalog-grid').innerHTML = showing.map(studyCard).join('');
+  main.querySelector('#catalog-pagination').innerHTML = showing.length < results.length ? action('Show more aircraft', 'catalog-more', 'subtle') : '';
+}
+
+function renderReview() {
+  switchView('review');
+  const missed = progress.missed.map(id => byId.get(id)).filter(Boolean);
+  main.innerHTML = `<section class="catalog">
+    <div class="view-head"><div><h1 class="view-title">Review missed aircraft</h1>
+    <p class="lede">${missed.length ? 'Study the recognition clues, then try these aircraft again.' : 'Aircraft you miss during practice will appear here.'}</p></div>
+    ${missed.length ? action('Practice missed aircraft', 'practice-missed', 'primary', 'play') : action('Start mixed practice', 'play', 'primary', 'play', 'mix')}</div>
+    ${missed.length ? `<div class="cards catalog-grid">${missed.map(studyCard).join('')}</div>` : ''}
+  </section>`;
+  focusHeading();
 }
 
 function startQuiz(quiz) {
+  if (!quiz.questions.length) return;
   switchView('game');
-  game = { quiz, index: 0, score: 0, history: [], locked: false, deadline: 0 };
+  game = { quiz, index: 0, history: [], locked: false, ready: false };
   renderQuestion();
 }
 
 function renderQuestion() {
-  clearInterval(timer);
   clearTimeout(photoTimeout);
   game.locked = false;
-  game.deadline = 0;
+  game.ready = false;
   const question = game.quiz.questions[game.index];
   const photo = questionPhoto(question);
+  const position = game.index + 1;
   main.innerHTML = `<section class="workspace">
-    ${action('Exit quiz', 'exit')}
-    <div class="game-top"><strong>QUESTION ${game.index + 1} / ${game.quiz.questions.length}</strong><span class="meta">${game.score.toLocaleString()} pts</span><span class="timer" id="timer" aria-label="Time remaining">–</span></div>
-    <div class="track" aria-hidden="true"><div id="bar"></div></div>
-    <div class="panel game-question"><div class="eyebrow">${escapeHtml(game.quiz.title)}</div><h1>What is this?</h1>
+    ${action('Exit practice', 'exit')}
+    <div class="game-top"><strong>QUESTION ${position} / ${game.quiz.questions.length}</strong><span class="meta">${escapeHtml(game.quiz.title)}</span></div>
+    <div class="track" aria-hidden="true"><div style="width:${position / game.quiz.questions.length * 100}%"></div></div>
+    <div class="panel game-question"><h1>What is this?</h1>
       <div class="quiz-photo"><img id="question-photo" hidden alt="Aircraft to identify" referrerpolicy="no-referrer">
         <p id="photo-status" role="status">Loading photo…</p>
         <div id="photo-controls" class="toolbar" hidden>${action('Retry photo', 'retry-photo')}${action('Skip question', 'skip-photo')}</div>
@@ -170,12 +310,10 @@ function renderQuestion() {
     if (settled || !image.isConnected) return;
     settled = true;
     clearTimeout(photoTimeout);
+    game.ready = true;
     image.hidden = false;
     main.querySelector('#photo-status').hidden = true;
     main.querySelectorAll('.answer').forEach(button => { button.disabled = false; });
-    game.deadline = Date.now() + question.time * 1000;
-    updateTimer();
-    timer = setInterval(updateTimer, 150);
   }
   function photoFailed() {
     if (settled || !image.isConnected) return;
@@ -191,35 +329,14 @@ function renderQuestion() {
   else photoFailed();
 }
 
-function remaining() {
-  return Math.max(0, game.deadline - Date.now());
-}
-
-function updateTimer() {
-  const time = remaining();
-  const question = game.quiz.questions[game.index];
-  main.querySelector('#timer').textContent = Math.ceil(time / 1000) + 's';
-  main.querySelector('#bar').style.width = time / (question.time * 10) + '%';
-  if (!time) answerQuestion(-1);
-}
-
 function answerQuestion(index) {
-  if (game.locked || !game.deadline) return;
-  const time = remaining();
-  if (!time) index = -1;
+  if (game.locked || !game.ready) return;
   game.locked = true;
-  clearInterval(timer);
-  if (!time) {
-    main.querySelector('#timer').textContent = '0s';
-    main.querySelector('#bar').style.width = '0%';
-  }
-
   const question = game.quiz.questions[game.index];
   const correct = index === question.correct;
-  const points = correct ? Math.round(500 + 500 * time / (question.time * 1000)) : 0;
-  game.score += points;
   game.history.push({ question, index, correct });
-  main.querySelector('.game-top .meta').textContent = game.score.toLocaleString() + ' pts';
+  if (game.quiz.track) recordAnswer(question.photoId, correct);
+
   main.querySelectorAll('.answer').forEach((button, option) => {
     button.disabled = true;
     const right = option === question.correct;
@@ -231,33 +348,47 @@ function answerQuestion(index) {
   });
 
   const feedback = main.querySelector('#feedback');
-  const { credit } = questionPhoto(question);
+  const photo = questionPhoto(question);
+  const item = byId.get(question.photoId);
   feedback.hidden = false;
-  feedback.innerHTML = `<h2 tabindex="-1">${correct ? 'Correct! +' + points : index < 0 ? 'Time’s up' : 'Incorrect'}</h2>
-    ${correct ? '' : `<p><strong>Correct answer</strong> · ${escapeHtml(question.choices[question.correct])}</p>`}
+  feedback.innerHTML = `<h2 tabindex="-1">${correct ? 'Correct' : 'Correct answer'} · ${escapeHtml(question.choices[question.correct])}</h2>
+    ${item ? `<p class="study-origin">${escapeHtml(item.origin)}</p>` : ''}
     <p><strong>Recognition clue</strong> · ${escapeHtml(question.note)}</p>
-    ${credit ? `<p class="photo-credit"><a href="${escapeHtml(credit)}" target="_blank" rel="noopener noreferrer">Photo credit</a></p>` : ''}
-    ${action(game.index + 1 === game.quiz.questions.length ? 'See results' : 'Next question', 'next', 'primary')}`;
+    ${photo.credit ? `<p class="photo-credit">${photoCredit(photo)}</p>` : ''}
+    ${action(game.index + 1 === game.quiz.questions.length ? 'See results' : 'Next aircraft', 'next', 'primary')}`;
   feedback.querySelector('h2').focus();
 }
 
 function renderResults() {
   switchView('results');
-  const correct = game.history.filter(item => item.correct).length;
+  const answered = game.history.filter(item => item.index >= 0);
+  const correct = answered.filter(item => item.correct).length;
+  const missed = answered.filter(item => !item.correct);
+  const leadAction = game.quiz.editorPreview
+    ? action('Back to editor', 'back-editor', 'primary')
+    : game.quiz.track && missed.length
+      ? action('Practice these misses', 'retry-misses', 'primary', 'repeat')
+      : action('Practice again', 'replay', 'primary', 'play');
   main.innerHTML = `<section class="workspace">
-    <div class="panel results"><h1 class="view-title">Quiz complete</h1><p>${escapeHtml(game.quiz.title)}</p>
-      <div class="stats"><div class="stat"><b>${game.score.toLocaleString()}</b>Total points</div><div class="stat"><b>${correct} / ${game.history.length}</b>Correct answers</div></div>
-      <div class="toolbar">${action('Play again', 'replay', 'primary', 'play')}${game.quiz.editorPreview ? action('Back to editor', 'back-editor') : action('Explore quizzes', 'home')}</div>
+    <div class="panel results"><h1 class="view-title">Practice complete</h1><p>${escapeHtml(game.quiz.title)}</p>
+      <div class="stats"><div class="stat"><b>${correct} / ${answered.length}</b>Correct answers</div><div class="stat"><b>${missed.length}</b>Missed aircraft</div></div>
+      <div class="toolbar">${leadAction}${action('Back to practice', 'home')}</div>
     </div>
-    <ol class="review">${game.history.map(({ question, index, correct }, position) => `<li><strong>Question ${position + 1} · ${escapeHtml(question.choices[question.correct])}</strong>
-      <p>${correct ? 'Correct' : index === -2 ? 'Photo unavailable' : index < 0 ? 'Time expired' : 'You chose ' + escapeHtml(question.choices[index])}</p>
+    <ol class="review">${game.history.map(({ question, index, correct }, position) => `<li><strong>${position + 1}. ${escapeHtml(question.choices[question.correct])}</strong>
+      <p>${correct ? 'Correct' : index < 0 ? 'Photo unavailable' : 'You chose ' + escapeHtml(question.choices[index])}</p>
       <p>${escapeHtml(question.note)}</p></li>`).join('')}</ol>
     </section>`;
   focusHeading();
 }
 
+function startPractice(title, topic, pool = getAircraft(topic)) {
+  const standardRound = themes.some(theme => theme.title === title);
+  const limit = standardRound ? Math.min(roundLength, pool.length) : pool.length;
+  startQuiz({ title, topic, pool, track: true, questions: makeQuestions(topic, limit, pool, standardRound) });
+}
+
 function emptyQuestion() {
-  return { photoId: '', photoUrl: '', choices: ['', '', '', ''], correct: 0, note: '', time: 20 };
+  return { photoId: '', photoUrl: '', choices: ['', '', '', ''], correct: 0, note: '' };
 }
 
 function openEditor(quiz) {
@@ -294,7 +425,7 @@ function renderQuestionEditor(question, index) {
     <div class="editor-grid">
       <label class="field">Aircraft photo<select class="photo-id">
         <option value="">Use an image URL</option>
-        ${aircraft.map(item => `<option value="${item.id}" ${item.id === question.photoId ? 'selected' : ''}>${item.name}</option>`).join('')}
+        ${inventory.map(item => `<option value="${item.id}" ${item.id === question.photoId ? 'selected' : ''}>${item.name}</option>`).join('')}
       </select></label>
       <label class="field photo-url-field" ${question.photoId ? 'hidden' : ''}>Image URL<input type="url" class="photo-url" maxlength="1600" placeholder="https://…" value="${escapeHtml(question.photoUrl)}" ${question.photoId ? 'disabled' : 'required'}></label>
     </div>
@@ -303,10 +434,8 @@ function renderQuestionEditor(question, index) {
       <input type="radio" name="correct-${index}" value="${option}" aria-label="Mark answer ${'ABCD'[option]} correct" ${question.correct === option ? 'checked' : ''}>
       <label class="field">Answer ${'ABCD'[option]}<input class="choice" required maxlength="100" value="${escapeHtml(choice)}"></label></div>`).join('')}
     </div></fieldset>
-    <div class="editor-grid">
-      <label class="field">Recognition clue<textarea class="note" required maxlength="240" placeholder="e.g. Look for its twin tail booms.">${escapeHtml(question.note)}</textarea></label>
-      <label class="field">Time per question<select class="time">${timeChoices.map(time => `<option value="${time}" ${time === question.time ? 'selected' : ''}>${time} seconds</option>`).join('')}</select></label>
-    </div></section>`;
+    <label class="field">Recognition clue<textarea class="note" required maxlength="240" placeholder="e.g. Look for its twin tail booms.">${escapeHtml(question.note)}</textarea></label>
+  </section>`;
 }
 
 function captureDraft() {
@@ -317,8 +446,7 @@ function captureDraft() {
     photoUrl: section.querySelector('.photo-url').value.trim(),
     choices: Array.from(section.querySelectorAll('.choice'), input => input.value.trim()),
     correct: Number(section.querySelector('input[type="radio"]:checked').value),
-    note: section.querySelector('.note').value.trim(),
-    time: Number(section.querySelector('.time').value)
+    note: section.querySelector('.note').value.trim()
   }));
 }
 
@@ -339,6 +467,13 @@ function renderSaved(message = '') {
 }
 
 main.addEventListener('change', event => {
+  if (event.target.id === 'catalog-type' || event.target.id === 'catalog-origin') {
+    const key = event.target.id === 'catalog-type' ? 'type' : 'origin';
+    catalogState[key] = event.target.value;
+    catalogState.limit = pageSize;
+    showCatalogItems();
+    return;
+  }
   if (event.target.matches('.photo-id')) {
     const field = event.target.closest('.question-editor').querySelector('.photo-url-field');
     const useLibrary = Boolean(event.target.value);
@@ -353,6 +488,13 @@ main.addEventListener('change', event => {
     Array.from(count.options).forEach(option => { option.disabled = Number(option.value) > maximum; });
     if (Number(count.value) > maximum) count.value = String(maximum);
   }
+});
+
+main.addEventListener('input', event => {
+  if (event.target.id !== 'catalog-search') return;
+  catalogState.query = event.target.value;
+  catalogState.limit = pageSize;
+  showCatalogItems();
 });
 
 main.addEventListener('submit', event => {
@@ -389,6 +531,22 @@ document.addEventListener('click', event => {
   const quiz = id ? saved.find(record => record.id === id) : null;
   switch (task) {
     case 'home': renderHome(); break;
+    case 'catalog': renderCatalog(); break;
+    case 'catalog-more': {
+      const firstNewCard = catalogState.limit;
+      catalogState.limit += pageSize;
+      showCatalogItems();
+      const card = main.querySelectorAll('.study-card')[firstNewCard];
+      if (card) {
+        card.tabIndex = -1;
+        card.focus();
+      }
+      break;
+    }
+    case 'review': renderReview(); break;
+    case 'practice-catalog': startPractice('Aircraft library practice', catalogState.type, catalogItems()); break;
+    case 'practice-missed': startPractice('Review missed aircraft', 'mix', progress.missed.map(key => byId.get(key)).filter(Boolean)); break;
+    case 'retry-misses': startPractice('Review missed aircraft', 'mix', game.history.filter(item => !item.correct && item.index >= 0).map(item => byId.get(item.question.photoId)).filter(Boolean)); break;
     case 'mine': renderSaved(); break;
     case 'create': openEditor(); break;
     case 'edit': if (quiz) openEditor(quiz); break;
@@ -405,21 +563,26 @@ document.addEventListener('click', event => {
       break;
     case 'play': {
       const theme = themes.find(entry => entry.id === id);
-      if (theme) startQuiz({ title: theme.title, questions: makeQuestions(id, getAircraft(id).length) });
+      if (theme) startPractice(theme.title, theme.id);
       break;
     }
     case 'answer': answerQuestion(Number(index)); break;
     case 'retry-photo': renderQuestion(); break;
     case 'skip-photo':
-      if (game.deadline || main.querySelector('#photo-controls').hidden) break;
+      if (game.ready || main.querySelector('#photo-controls').hidden) break;
       game.history.push({ question: game.quiz.questions[game.index], index: -2, correct: false });
       advanceQuestion();
       break;
     case 'next': advanceQuestion(); break;
-    case 'replay': startQuiz(game.quiz); break;
+    case 'replay':
+      if (game.quiz.track) startPractice(game.quiz.title, game.quiz.topic, game.quiz.pool);
+      else startQuiz(game.quiz);
+      break;
     case 'exit':
       if (game.quiz.editorPreview) openEditor(game.quiz);
       else if (game.quiz.id) renderSaved();
+      else if (game.quiz.title === 'Review missed aircraft') renderReview();
+      else if (game.quiz.title === 'Aircraft library practice') renderCatalog();
       else renderHome();
       break;
     case 'back-editor': openEditor(game.quiz); break;
@@ -459,9 +622,10 @@ function advanceQuestion() {
 }
 
 document.addEventListener('keydown', event => {
-  if (view === 'game' && game.deadline && !game.locked && !event.altKey && !event.ctrlKey && !event.metaKey && /^[1-4]$/.test(event.key)) {
+  if (view === 'game' && game.ready && !game.locked && !event.altKey && !event.ctrlKey && !event.metaKey && /^[1-4]$/.test(event.key)) {
     answerQuestion(Number(event.key) - 1);
   }
 });
 
+updateReviewCount();
 renderHome(false);
