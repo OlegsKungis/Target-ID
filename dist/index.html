@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1019">
+  <meta name="description" content="Play timed military aircraft quizzes or build one of your own.">
+  <title>Flightdeck · Military Aviation Quiz</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <button class="brand" data-action="home" aria-label="Flightdeck home"><span class="brand-mark" data-icon="plane"></span><span>FLIGHT<span class="brand-accent">DECK</span><small>AVIATION QUIZ</small></span></button>
+      <nav aria-label="Main navigation">
+        <button class="nav-tab active" data-action="home"><span data-icon="compass"></span>Explore</button>
+        <button class="nav-tab" data-action="mine"><span data-icon="folder"></span>My quizzes</button>
+      </nav>
+      <button class="button primary top-create" data-action="create"><span data-icon="plus"></span>Create quiz</button>
+    </div>
+  </header>
+  <main id="main" class="shell"></main>
+  <footer class="footer"><div><span class="footer-brand"><span data-icon="plane"></span>FLIGHTDECK</span><span>Military aviation quiz</span></div></footer>
+  <template id="home">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="signal"></span>THE AVIATION QUIZ</div>
+        <h1 id="hero-title">Know your<br>aircraft<span>.</span></h1>
+        <p>From WWII warbirds to modern jets. Put your aircraft knowledge to the test or create a round of your own.</p>
+        <div class="hero-actions">
+          <button class="button primary" data-action="play" data-id="mix"><span data-icon="play"></span>Quick play</button>
+          <button class="button secondary" data-action="create"><span data-icon="plus"></span>Create a quiz</button>
+        </div>
+      </div>
+      <div class="hero-tag"><span data-icon="crosshair"></span><div><small>AIRCRAFT SPOTLIGHT</small><strong>F-22 RAPTOR</strong></div></div>
+    </section>
+    <section class="library" aria-labelledby="library-title">
+      <div class="section-top">
+        <div><h2 id="library-title">Quiz library</h2><p>Pick a topic and see how many you can get right.</p></div>
+        <div class="filters" aria-label="Filter quizzes">
+          <button class="filter selected" data-filter="all" aria-pressed="true">All quizzes</button>
+          <button class="filter" data-filter="modern" aria-pressed="false">Modern</button>
+          <button class="filter" data-filter="wwii" aria-pressed="false">WWII</button>
+          <button class="filter" data-filter="cold" aria-pressed="false">Cold War</button>
+        </div>
+      </div>
+      <div class="cards" id="cards"></div>
+    </section>
+  </template>
+</body>
+</html>
