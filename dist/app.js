@@ -44,14 +44,15 @@ const catalogTypes = [...aircraftTypes, { id: 'drones', title: 'Drones' }, { id:
 const mixedTheme = { id: 'mix', title: 'Mixed Aircraft', description: 'Practice with jets, helicopters, bombers, and transports.', cover: ['gripen', 'aw101'] };
 const usRussianTheme = { id: 'us-russian-jets', title: 'Russian & U.S. Jets', description: 'Identify U.S., Russian, and Soviet jets, plus the Eurofighter Typhoon.', cover: ['su57', 'f18'] };
 const kvbTheme = { id: 'kvb-target-id', title: 'KVB Target ID', description: 'One photo per aircraft, from the F/A-18 Hornet to the MQ-9 Reaper.', cover: ['f18', 'mq9'] };
-const themes = [kvbTheme, ...standaloneTypes, mixedTheme, usRussianTheme];
+const themes = [kvbTheme];
 const quizTopics = [mixedTheme, ...standaloneTypes, usRussianTheme, kvbTheme];
 const main = document.querySelector('#main');
 const storageKey = 'flightdeck.quizzes.v2';
 const progressKey = 'flightdeck.progress.v1';
 const roundLength = 12;
 const pageSize = 24;
-const origins = [...new Set(inventory.flatMap(item => item.origin.split(' / ')))].sort((a, b) => a.localeCompare(b));
+const kvbIds = new Set(kvbRoster);
+const origins = [...new Set(kvbAircraft.flatMap(item => item.origin.split(' / ')))].sort((a, b) => a.localeCompare(b));
 let saved = readSaved();
 let progress = readProgress();
 let catalogState = { query: '', type: 'mix', origin: '', limit: pageSize };
@@ -79,8 +80,9 @@ function readProgress() {
 
 function updateReviewCount() {
   const label = document.querySelector('#nav-count');
-  label.hidden = !progress.missed.length;
-  label.textContent = progress.missed.length;
+  const count = progress.missed.filter(id => kvbIds.has(id)).length;
+  label.hidden = !count;
+  label.textContent = count;
 }
 
 function recordAnswer(id, correct) {
@@ -224,16 +226,16 @@ function renderHome(focus = true) {
   main.replaceChildren(document.querySelector('#home').content.cloneNode(true));
   main.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
   showCards();
-  const featured = inventory.find(item => /^rafale/.test(item.id)) || byId.get('f22');
+  const featured = byId.get('rafale');
   main.querySelector('.hero').style.setProperty('--hero-image', 'url("' + featured.photo + '")');
   main.querySelector('#feature-name').textContent = featured.name.toUpperCase();
   main.querySelector('#feature-credit').innerHTML = photoCredit(featured);
-  main.querySelector('#catalog-scope').textContent = inventory.length + ' aircraft across ' + origins.length + ' design origins';
+  main.querySelector('#catalog-scope').textContent = kvbAircraft.length + ' aircraft across ' + origins.length + ' design origins';
   const accuracy = progress.answered ? Math.round(progress.correct / progress.answered * 100) + '%' : '–';
   main.querySelector('#practice-stats').innerHTML = `
-    <div class="stat"><b>${progress.seen.length} / ${inventory.length}</b>Aircraft seen</div>
+    <div class="stat"><b>${progress.seen.filter(id => kvbIds.has(id)).length} / ${kvbAircraft.length}</b>Aircraft seen</div>
     <div class="stat"><b>${accuracy}</b>Accuracy</div>
-    <div class="stat"><b>${progress.missed.length}</b>To review</div>`;
+    <div class="stat"><b>${progress.missed.filter(id => kvbIds.has(id)).length}</b>To review</div>`;
   if (focus) focusHeading();
 }
 
@@ -259,8 +261,7 @@ function searchKey(value) {
 
 function catalogItems() {
   const query = searchKey(catalogState.query);
-  const pool = catalogState.type === kvbTheme.id ? kvbAircraft : inventory;
-  return pool.filter(item => catalogState.type === 'mix' || catalogState.type === kvbTheme.id || item.type === catalogState.type)
+  return kvbAircraft.filter(item => catalogState.type === 'mix' || item.type === catalogState.type)
     .filter(item => (!catalogState.origin || item.origin.split(' / ').includes(catalogState.origin)) &&
       (!query || searchKey(item.name + ' ' + item.origin).includes(query)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -270,13 +271,13 @@ function renderCatalog() {
   switchView('catalog');
   main.innerHTML = `<section class="catalog">
     <div class="view-head"><div><h1 class="view-title">Aircraft library</h1>
-    <p class="lede">Study ${inventory.length} postwar military aircraft and the features that distinguish them.</p></div></div>
+    <p class="lede">Study ${kvbAircraft.length} aircraft from KVB Target ID and the features that distinguish them.</p></div></div>
     <div class="panel catalog-filters">
       <label class="field">Search aircraft<input id="catalog-search" type="search" placeholder="Aircraft name or country" value="${escapeHtml(catalogState.query)}"></label>
-      <label class="field">Aircraft set<select id="catalog-type"><option value="mix">All aircraft</option>${[kvbTheme, ...catalogTypes].map(theme => `<option value="${theme.id}" ${theme.id === catalogState.type ? 'selected' : ''}>${theme.title}</option>`).join('')}</select></label>
+      <label class="field">Aircraft type<select id="catalog-type"><option value="mix">All aircraft</option>${catalogTypes.map(theme => `<option value="${theme.id}" ${theme.id === catalogState.type ? 'selected' : ''}>${theme.title}</option>`).join('')}</select></label>
       <label class="field">Design origin<select id="catalog-origin"><option value="">All origins</option>${origins.map(origin => `<option ${origin === catalogState.origin ? 'selected' : ''}>${escapeHtml(origin)}</option>`).join('')}</select></label>
     </div>
-    <div class="catalog-summary"><p class="meta" id="catalog-count" role="status"></p>${action('Practice this set', 'practice-catalog', 'subtle', 'play')}</div>
+    <div class="catalog-summary"><p class="meta" id="catalog-count" role="status"></p></div>
     <div class="cards catalog-grid" id="catalog-grid"></div>
     <div id="catalog-pagination" class="catalog-pagination"></div>
   </section>`;
@@ -302,18 +303,17 @@ function showCatalogItems() {
   main.querySelector('#catalog-count').textContent = results.length
     ? 'Showing ' + showing.length + ' of ' + results.length + ' aircraft'
     : 'No aircraft match these filters.';
-  main.querySelector('[data-action="practice-catalog"]').disabled = !results.length;
   main.querySelector('#catalog-grid').innerHTML = showing.map(studyCard).join('');
   main.querySelector('#catalog-pagination').innerHTML = showing.length < results.length ? action('Show more aircraft', 'catalog-more', 'subtle') : '';
 }
 
 function renderReview() {
   switchView('review');
-  const missed = progress.missed.map(id => byId.get(id)).filter(Boolean);
+  const missed = kvbAircraft.filter(item => progress.missed.includes(item.id));
   main.innerHTML = `<section class="catalog">
     <div class="view-head"><div><h1 class="view-title">Review missed aircraft</h1>
     <p class="lede">${missed.length ? 'Study the recognition clues, then try these aircraft again.' : 'Aircraft you miss during practice will appear here.'}</p></div>
-    ${missed.length ? action('Practice missed aircraft', 'practice-missed', 'primary', 'play') : action('Start mixed practice', 'play', 'primary', 'play', 'mix')}</div>
+    ${action('Start KVB Target ID', 'play', 'primary', 'play', kvbTheme.id)}</div>
     ${missed.length ? `<div class="cards catalog-grid">${missed.map(studyCard).join('')}</div>` : ''}
   </section>`;
   focusHeading();
@@ -592,7 +592,7 @@ document.addEventListener('click', event => {
     case 'home': renderHome(); break;
     case 'catalog': renderCatalog(); break;
     case 'kvb-roster':
-      catalogState = { query: '', type: kvbTheme.id, origin: '', limit: pageSize };
+      catalogState = { query: '', type: 'mix', origin: '', limit: pageSize };
       renderCatalog();
       break;
     case 'catalog-more': {
@@ -607,8 +607,6 @@ document.addEventListener('click', event => {
       break;
     }
     case 'review': renderReview(); break;
-    case 'practice-catalog': startPractice('Aircraft library practice', catalogState.type === kvbTheme.id ? kvbTheme.id : 'all', catalogItems()); break;
-    case 'practice-missed': startPractice('Review missed aircraft', 'all', progress.missed.map(key => byId.get(key)).filter(Boolean)); break;
     case 'retry-misses': {
       const topic = game.quiz.topic;
       const pool = new Map(getAircraft(topic).map(item => [item.id, item]));
