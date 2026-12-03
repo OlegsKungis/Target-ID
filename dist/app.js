@@ -191,7 +191,7 @@ function makeQuestions(topic, count, pool = getAircraft(topic), prioritizeNew = 
     const candidates = shuffle(answerPool.filter(other => other.id !== item.id && (!item.family || other.family !== item.family)));
     const preferredType = item.type === 'tiltrotors' ? 'helicopters' : item.type;
     candidates.sort((a, b) => Number(b.type === preferredType) - Number(a.type === preferredType));
-    const alternatives = candidates.slice(0, 3);
+    const alternatives = candidates.slice(0, topic === kvbTheme.id ? 5 : 3);
     const choices = shuffle([item.name, ...alternatives.map(other => other.name)]);
     return { photoId: item.id, choices, correct: choices.indexOf(item.name), note: item.note, photoName: item.name };
   });
@@ -346,7 +346,7 @@ function renderQuestion() {
         <p id="photo-status" role="status">Loading photo…</p>
         <div id="photo-controls" class="toolbar" hidden>${action('Retry photo', 'retry-photo')}${action('Skip question', 'skip-photo')}</div>
       </div></div>
-    <div class="answers">${question.choices.map((choice, index) => `<button class="answer" data-action="answer" data-index="${index}" disabled><span aria-hidden="true">${'ABCD'[index]}</span>${escapeHtml(choice)}</button>`).join('')}</div>
+    <div class="answers">${question.choices.map((choice, index) => `<button class="answer" data-action="answer" data-index="${index}" disabled><span aria-hidden="true">${'ABCDEF'[index]}</span>${escapeHtml(choice)}</button>`).join('')}</div>
     <div id="feedback" class="panel feedback" hidden></div></section>`;
   focusHeading();
   const image = main.querySelector('#question-photo');
@@ -485,8 +485,8 @@ function renderQuestionEditor(question, index) {
     </div>
     <fieldset><legend>Answers · Select the correct one</legend><div class="editor-grid">
     ${question.choices.map((choice, option) => `<div class="edit-option">
-      <input type="radio" name="correct-${index}" value="${option}" aria-label="Mark answer ${'ABCD'[option]} correct" ${question.correct === option ? 'checked' : ''}>
-      <label class="field">Answer ${'ABCD'[option]}<input class="choice" required maxlength="100" value="${escapeHtml(choice)}"></label></div>`).join('')}
+      <input type="radio" name="correct-${index}" value="${option}" aria-label="Mark answer ${'ABCDEF'[option]} correct" ${question.correct === option ? 'checked' : ''}>
+      <label class="field">Answer ${'ABCDEF'[option]}<input class="choice" required maxlength="100" value="${escapeHtml(choice)}"></label></div>`).join('')}
     </div></fieldset>
     <label class="field">Recognition clue<textarea class="note" required maxlength="240" placeholder="e.g. Look for its twin tail booms.">${escapeHtml(question.note)}</textarea></label>
   </section>`;
@@ -689,7 +689,8 @@ function advanceQuestion() {
 }
 
 document.addEventListener('keydown', event => {
-  if (view === 'game' && game.ready && !game.locked && !event.altKey && !event.ctrlKey && !event.metaKey && /^[1-4]$/.test(event.key)) {
+  if (view === 'game' && game.ready && !game.locked && !event.altKey && !event.ctrlKey && !event.metaKey && /^[1-6]$/.test(event.key)
+      && Number(event.key) <= game.quiz.questions[game.index].choices.length) {
     answerQuestion(Number(event.key) - 1);
   }
 });
