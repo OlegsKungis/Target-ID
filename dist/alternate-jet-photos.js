@@ -135,5 +135,11 @@ const alternateJetPhotos = {
     "credit": "https://commons.wikimedia.org/wiki/File:Yak-38_(14598742).jpg",
     "attribution": "Vladimir Rodionov · CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "typhoon": {
+    "photo": "photos/typhoon-alternate.webp",
+    "credit": "https://commons.wikimedia.org/wiki/File:30+68_German_Air_Force_Eurofighter_Typhoon_EF2000_ILA_Berlin_2016_06.jpg",
+    "attribution": "Julian Herzog · CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
   }
 };

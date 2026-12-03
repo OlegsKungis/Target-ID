@@ -23,14 +23,14 @@ const inventory = [...aircraft, ...internationalAircraft, ...heavyAircraft];
 const byId = new Map(inventory.map(item => [item.id, item]));
 const usRussianOrigins = new Set(['Russia', 'Soviet Union', 'United States']);
 const usRussianJets = inventory.filter(item =>
-  item.type === 'jets' && item.origin.split(' / ').every(origin => usRussianOrigins.has(origin)));
+  item.type === 'jets' && (item.id === 'typhoon' || item.origin.split(' / ').every(origin => usRussianOrigins.has(origin))));
 const standaloneTypes = [
   { id: 'jets', title: 'Jets', description: 'Compare wings, intakes, and tail shapes.', cover: ['typhoon'] },
   { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52'] }
 ];
 const aircraftTypes = [...standaloneTypes, { id: 'heavy', title: 'Bombers & Transports' }];
 const mixedTheme = { id: 'mix', title: 'Mixed Aircraft', description: 'Practice with jets, helicopters, bombers, and transports.', cover: ['gripen', 'aw101'] };
-const usRussianTheme = { id: 'us-russian-jets', title: 'Russian & U.S. Jets', description: 'Identify every aircraft in the set in a single round.', cover: ['su57', 'f18'] };
+const usRussianTheme = { id: 'us-russian-jets', title: 'Russian & U.S. Jets', description: 'Identify U.S., Russian, and Soviet jets, plus the Eurofighter Typhoon.', cover: ['su57', 'f18'] };
 const themes = [...standaloneTypes, mixedTheme, usRussianTheme];
 const quizTopics = [mixedTheme, ...standaloneTypes, usRussianTheme];
 const main = document.querySelector('#main');

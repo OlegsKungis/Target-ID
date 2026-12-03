@@ -406,7 +406,7 @@ const internationalAircraft = [
   {
     "id": "typhoon",
     "type": "jets",
-    "name": "Eurofighter Typhoon",
+    "name": "Eurofighter Typhoon (EF2000)",
     "origin": "United Kingdom / Germany / Italy / Spain",
     "photo": "photos/typhoon.webp",
     "credit": "https://commons.wikimedia.org/wiki/File:German_Air_Force_Eurofighter_Typhoon_EF2000_31%2B06_Royal_International_Air_Tattoo_2024_01.jpg",
