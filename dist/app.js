@@ -304,7 +304,11 @@ function renderQuestion() {
     <div class="game-top"><strong>QUESTION ${position} / ${game.quiz.questions.length}</strong><span class="meta">${escapeHtml(game.quiz.title)}</span></div>
     <div class="track" aria-hidden="true"><div style="width:${position / game.quiz.questions.length * 100}%"></div></div>
     <div class="panel game-question"><h1>What is this?</h1>
-      <div class="quiz-photo"><img id="question-photo" hidden alt="Aircraft to identify" referrerpolicy="no-referrer">
+      <div class="quiz-photo">
+        <figure class="quiz-picture" hidden>
+          <img id="question-photo" alt="Aircraft to identify" referrerpolicy="no-referrer">
+          <figcaption id="photo-caption" hidden></figcaption>
+        </figure>
         <p id="photo-status" role="status">Loading photo…</p>
         <div id="photo-controls" class="toolbar" hidden>${action('Retry photo', 'retry-photo')}${action('Skip question', 'skip-photo')}</div>
       </div></div>
@@ -318,7 +322,7 @@ function renderQuestion() {
     settled = true;
     clearTimeout(photoTimeout);
     game.ready = true;
-    image.hidden = false;
+    main.querySelector('.quiz-picture').hidden = false;
     main.querySelector('#photo-status').hidden = true;
     main.querySelectorAll('.answer').forEach(button => { button.disabled = false; });
   }
@@ -357,9 +361,12 @@ function answerQuestion(index) {
   const feedback = main.querySelector('#feedback');
   const photo = questionPhoto(question);
   const item = byId.get(question.photoId);
+  const caption = main.querySelector('#photo-caption');
+  caption.innerHTML = `<strong>${escapeHtml(item?.name || question.choices[question.correct])}</strong>
+    <span>${escapeHtml(item?.origin || question.origin || 'Origin not specified')}</span>`;
+  caption.hidden = false;
   feedback.hidden = false;
-  feedback.innerHTML = `<h2 tabindex="-1">${correct ? 'Correct' : 'Correct answer'} · ${escapeHtml(question.choices[question.correct])}</h2>
-    ${item ? `<p class="study-origin">${escapeHtml(item.origin)}</p>` : ''}
+  feedback.innerHTML = `<h2 tabindex="-1" aria-describedby="photo-caption">${correct ? 'Correct' : 'Incorrect'}</h2>
     <p><strong>Recognition clue</strong> · ${escapeHtml(question.note)}</p>
     ${photo.credit ? `<p class="photo-credit">${photoCredit(photo)}</p>` : ''}
     ${action(game.index + 1 === game.quiz.questions.length ? 'See results' : 'Next aircraft', 'next', 'primary')}`;
@@ -395,7 +402,7 @@ function startPractice(title, topic, pool = getAircraft(topic)) {
 }
 
 function emptyQuestion() {
-  return { photoId: '', photoUrl: '', choices: ['', '', '', ''], correct: 0, note: '' };
+  return { photoId: '', photoUrl: '', origin: '', choices: ['', '', '', ''], correct: 0, note: '' };
 }
 
 function openEditor(quiz) {
@@ -435,6 +442,7 @@ function renderQuestionEditor(question, index) {
         ${inventory.map(item => `<option value="${item.id}" ${item.id === question.photoId ? 'selected' : ''}>${item.name}</option>`).join('')}
       </select></label>
       <label class="field photo-url-field" ${question.photoId ? 'hidden' : ''}>Image URL<input type="url" class="photo-url" maxlength="1600" placeholder="https://…" value="${escapeHtml(question.photoUrl)}" ${question.photoId ? 'disabled' : 'required'}></label>
+      <label class="field photo-origin-field" ${question.photoId ? 'hidden' : ''}>Country of design (optional)<input class="photo-origin" maxlength="100" value="${escapeHtml(question.origin)}" ${question.photoId ? 'disabled' : ''}></label>
     </div>
     <fieldset><legend>Answers · Select the correct one</legend><div class="editor-grid">
     ${question.choices.map((choice, option) => `<div class="edit-option">
@@ -451,6 +459,7 @@ function captureDraft() {
   draft.questions = Array.from(form.querySelectorAll('[data-question]'), section => ({
     photoId: section.querySelector('.photo-id').value,
     photoUrl: section.querySelector('.photo-url').value.trim(),
+    origin: section.querySelector('.photo-origin').value.trim(),
     choices: Array.from(section.querySelectorAll('.choice'), input => input.value.trim()),
     correct: Number(section.querySelector('input[type="radio"]:checked').value),
     note: section.querySelector('.note').value.trim()
@@ -482,9 +491,13 @@ main.addEventListener('change', event => {
     return;
   }
   if (event.target.matches('.photo-id')) {
-    const field = event.target.closest('.question-editor').querySelector('.photo-url-field');
+    const editor = event.target.closest('.question-editor');
+    const field = editor.querySelector('.photo-url-field');
+    const originField = editor.querySelector('.photo-origin-field');
     const useLibrary = Boolean(event.target.value);
     field.hidden = useLibrary;
+    originField.hidden = useLibrary;
+    originField.querySelector('input').disabled = useLibrary;
     const input = field.querySelector('input');
     input.disabled = useLibrary;
     input.required = !useLibrary;
@@ -599,7 +612,7 @@ document.addEventListener('click', event => {
       const count = Number(main.querySelector('#count').value);
       const generated = makeQuestions(topic, count);
       const first = draft.questions[0];
-      if (draft.questions.length === 1 && !first.photoId && !first.photoUrl && !first.note && first.choices.every(choice => !choice)) draft.questions = [];
+      if (draft.questions.length === 1 && !first.photoId && !first.photoUrl && !first.origin && !first.note && first.choices.every(choice => !choice)) draft.questions = [];
       draft.questions.push(...generated);
       if (!draft.title) draft.title = themes.find(theme => theme.id === topic)?.title || 'Jets + Helicopters';
       renderEditor();
