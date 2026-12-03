@@ -19,20 +19,22 @@ function icon(name) {
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 
-const inventory = [...aircraft, ...internationalAircraft];
+const inventory = [...aircraft, ...internationalAircraft, ...heavyAircraft];
 const byId = new Map(inventory.map(item => [item.id, item]));
 const regionalOrigins = new Set([
   'Czechoslovakia', 'France', 'Germany', 'Italy', 'Netherlands', 'Poland',
   'Russia', 'Soviet Union', 'Spain', 'Sweden', 'United Kingdom', 'United States'
 ]);
 const regionalAircraft = inventory.filter(item => item.origin.split(' / ').every(origin => regionalOrigins.has(origin)));
-const themes = [
+const aircraftTypes = [
   { id: 'jets', title: 'Jets', description: 'Compare wings, intakes, and tail shapes.', cover: ['typhoon'] },
   { id: 'helicopters', title: 'Helicopters', description: 'Look for rotor layouts, landing gear, and cabin shapes.', cover: ['ka-52'] },
-  { id: 'mix', title: 'Jets + Helicopters', description: 'Practice recognizing both aircraft types in one session.', cover: ['gripen', 'aw101'] },
-  { id: 'regional', title: 'U.S., Russian & European Aircraft', description: 'Identify jets and helicopters, including Soviet designs.', cover: ['rafale', 'ka-52'] }
+  { id: 'heavy', title: 'Bombers & Transports', description: 'Compare large aircraft by their wings, engines, and tails.', cover: ['c17', 'tu95'] }
 ];
-
+const mixedTheme = { id: 'mix', title: 'Mixed Aircraft', description: 'Practice with jets, helicopters, bombers, and transports.', cover: ['gripen', 'aw101'] };
+const regionalTheme = { id: 'regional', title: 'U.S., Russian & European Aircraft', description: 'Practice aircraft from these regions, including Soviet designs.', cover: ['rafale', 'ka-52'] };
+const themes = [...aircraftTypes, mixedTheme, regionalTheme];
+const quizTopics = [mixedTheme, ...aircraftTypes, regionalTheme];
 const main = document.querySelector('#main');
 const storageKey = 'flightdeck.quizzes.v2';
 const progressKey = 'flightdeck.progress.v1';
@@ -150,11 +152,11 @@ function makeQuestions(topic, count, pool = getAircraft(topic), prioritizeNew = 
   }
   let lineup = order(pool).slice(0, count);
   if ((topic === 'mix' || topic === 'regional') && count < pool.length) {
-    const jets = order(pool.filter(item => item.type === 'jets'));
-    const helicopters = order(pool.filter(item => item.type === 'helicopters'));
-    const half = Math.floor(count / 2);
-    const balanced = [...jets.splice(0, half), ...helicopters.splice(0, half)];
-    lineup = shuffle([...balanced, ...order([...jets, ...helicopters]).slice(0, count - balanced.length)]);
+    const groups = aircraftTypes.map(({ id }) => order(pool.filter(item => item.type === id)))
+      .filter(group => group.length);
+    const perType = Math.floor(count / groups.length);
+    const balanced = groups.flatMap(group => group.splice(0, perType));
+    lineup = shuffle([...balanced, ...order(groups.flat()).slice(0, count - balanced.length)]);
   }
   const answerPool = getAircraft(topic);
   return lineup.map(item => {
@@ -239,7 +241,7 @@ function renderCatalog() {
     <p class="lede">Study ${inventory.length} postwar military aircraft and the features that distinguish them.</p></div></div>
     <div class="panel catalog-filters">
       <label class="field">Search aircraft<input id="catalog-search" type="search" placeholder="Aircraft name or country" value="${escapeHtml(catalogState.query)}"></label>
-      <label class="field">Aircraft type<select id="catalog-type">${[themes[2], themes[0], themes[1]].map(theme => `<option value="${theme.id}" ${theme.id === catalogState.type ? 'selected' : ''}>${theme.title}</option>`).join('')}</select></label>
+      <label class="field">Aircraft type<select id="catalog-type"><option value="mix">All types</option>${aircraftTypes.map(theme => `<option value="${theme.id}" ${theme.id === catalogState.type ? 'selected' : ''}>${theme.title}</option>`).join('')}</select></label>
       <label class="field">Design origin<select id="catalog-origin"><option value="">All origins</option>${origins.map(origin => `<option ${origin === catalogState.origin ? 'selected' : ''}>${escapeHtml(origin)}</option>`).join('')}</select></label>
     </div>
     <div class="catalog-summary"><p class="meta" id="catalog-count" role="status"></p>${action('Practice this set', 'practice-catalog', 'subtle', 'play')}</div>
@@ -417,7 +419,7 @@ function renderEditor(focus = false) {
     <p class="lede">Generate a photo quiz or choose pictures and write your own answers.</p></div></div>
     <div class="panel"><h2>Generate questions</h2>
       <div class="editor-grid">
-        <label class="field">Topic<select id="topic">${[themes[2], themes[0], themes[1]].map(theme => `<option value="${theme.id}">${theme.title}</option>`).join('')}</select></label>
+        <label class="field">Topic<select id="topic">${quizTopics.map(theme => `<option value="${theme.id}">${theme.title}</option>`).join('')}</select></label>
         <label class="field">Questions<select id="count"><option value="4">4</option><option value="6" selected>6</option><option value="8">8</option><option value="12">12</option></select></label>
       </div><div class="form-actions">${action('Add generated questions', 'generate', 'secondary', 'plus')}</div>
     </div>
@@ -614,7 +616,7 @@ document.addEventListener('click', event => {
       const first = draft.questions[0];
       if (draft.questions.length === 1 && !first.photoId && !first.photoUrl && !first.origin && !first.note && first.choices.every(choice => !choice)) draft.questions = [];
       draft.questions.push(...generated);
-      if (!draft.title) draft.title = themes.find(theme => theme.id === topic)?.title || 'Jets + Helicopters';
+      if (!draft.title) draft.title = themes.find(theme => theme.id === topic)?.title || mixedTheme.title;
       renderEditor();
       main.querySelector('#editor-message').textContent = generated.length + ' questions added.';
       main.querySelector('[data-question="' + (draft.questions.length - generated.length) + '"] .photo-id').focus();

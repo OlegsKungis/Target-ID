@@ -163,7 +163,7 @@ const internationalAircraft = [
   },
   {
     "id": "avro-vulcan",
-    "type": "jets",
+    "type": "heavy",
     "name": "Avro Vulcan",
     "origin": "United Kingdom",
     "photo": "photos/avro-vulcan.webp",
@@ -372,7 +372,7 @@ const internationalAircraft = [
   },
   {
     "id": "embraer-c390",
-    "type": "jets",
+    "type": "heavy",
     "name": "Embraer C-390 Millennium",
     "origin": "Brazil",
     "photo": "photos/embraer-c390.webp",

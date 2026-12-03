@@ -21,7 +21,7 @@ const aircraft = [
     photo: 'photos/a10.webp',
     credit: 'https://commons.wikimedia.org/wiki/File:A-10_Thunderbolt_II_In-flight-2.jpg',
     note: 'Look for straight wings and two round engines mounted high behind the cockpit.' },
-  { id: 'b2', type: 'jets', origin: 'United States', name: 'B-2 Spirit',
+  { id: 'b2', type: 'heavy', origin: 'United States', name: 'B-2 Spirit',
     photo: 'photos/b2.webp',
     credit: 'https://commons.wikimedia.org/wiki/File:B-2_Spirit_original.jpg',
     note: 'Look for a broad flying wing with a jagged trailing edge and no vertical tail.' },
