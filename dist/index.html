@@ -7,6 +7,7 @@
   <meta name="description" content="Play timed military aircraft quizzes or build one of your own.">
   <title>Flightdeck · Military Aviation Quiz</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="aircraft.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -27,9 +28,9 @@
       <div class="hero-copy">
         <div class="eyebrow"><span class="signal"></span>THE AVIATION QUIZ</div>
         <h1 id="hero-title">Know your<br>aircraft<span>.</span></h1>
-        <p>From WWII warbirds to modern jets. Put your aircraft knowledge to the test or create a round of your own.</p>
+        <p>Can you identify military jets and helicopters from a photo? Play a timed round or create one of your own.</p>
         <div class="hero-actions">
-          <button class="button primary" data-action="play" data-id="mix"><span data-icon="play"></span>Quick play</button>
+          <button class="button primary" data-action="play" data-id="mix"><span data-icon="play"></span>Play mixed quiz</button>
           <button class="button secondary" data-action="create"><span data-icon="plus"></span>Create a quiz</button>
         </div>
       </div>
@@ -37,13 +38,7 @@
     </section>
     <section class="library" aria-labelledby="library-title">
       <div class="section-top">
-        <div><h2 id="library-title">Quiz library</h2><p>Pick a topic and see how many you can get right.</p></div>
-        <div class="filters" aria-label="Filter quizzes">
-          <button class="filter selected" data-filter="all" aria-pressed="true">All quizzes</button>
-          <button class="filter" data-filter="modern" aria-pressed="false">Modern</button>
-          <button class="filter" data-filter="wwii" aria-pressed="false">WWII</button>
-          <button class="filter" data-filter="cold" aria-pressed="false">Cold War</button>
-        </div>
+        <div><h2 id="library-title">Quiz library</h2><p>Choose the aircraft you want to identify.</p></div>
       </div>
       <div class="cards" id="cards"></div>
     </section>

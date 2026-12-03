@@ -18,69 +18,21 @@ function icon(name) {
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 
-const aircraft = {
-  modern: [
-    ['Raptor', 'F-22', 'Look for broad diamond-shaped wings and two outward-canted tail fins.'],
-    ['Fighting Falcon', 'F-16', 'Look for a single tail fin, bubble canopy, and an oval air intake directly below the cockpit.'],
-    ['Lightning II', 'F-35', 'Look for a single exhaust, two canted tail fins, and trapezoidal wings.'],
-    ['Eagle', 'F-15', 'Look for two upright tail fins and large rectangular intakes beside the fuselage.'],
-    ['Thunderbolt II', 'A-10', 'Look for straight wings and two round engines mounted high behind the cockpit.'],
-    ['Spirit', 'B-2', 'Look for a broad flying-wing silhouette with a sawtooth trailing edge and no vertical tail.']
-  ],
-  wwii: [
-    ['Spitfire', 'Supermarine', 'Look for the smooth elliptical wing outline and rounded wing tips.'],
-    ['Mustang', 'P-51', 'Look for the large radiator scoop on the underside behind the cockpit.'],
-    ['Lightning', 'P-38', 'Look for two long tail booms with a cockpit pod between them.'],
-    ['Flying Fortress', 'B-17', 'Look for four radial engines and one tall tail fin on a conventional fuselage.'],
-    ['Zero', 'A6M', 'Look for a rounded radial-engine cowling, framed cockpit canopy, and long gently tapered wings.'],
-    ['Warhawk', 'P-40', 'Look for the deep chin radiator intake below the nose.']
-  ],
-  cold: [
-    ['Blackbird', 'SR-71', 'Look for a long pointed nose and two large engine nacelles set well out on its delta wings.'],
-    ['Dragon Lady', 'U-2', 'Look for exceptionally long, narrow wings and a single fuselage-mounted engine.'],
-    ['Phantom II', 'F-4', 'Look for upturned wing tips and tailplanes angled downward.'],
-    ['Sabre', 'F-86', 'Look for swept wings and a large oval intake in the nose.'],
-    ['Starfighter', 'F-104', 'Look for very short wings, a long narrow fuselage, and a high T-tail.'],
-    ['Stratofortress', 'B-52', 'Look for swept wings and eight engines grouped into four underwing pods.']
-  ]
-};
-
 const themes = [
-  { id: 'modern', label: 'Modern', title: 'Modern Military Jets', description: 'Identify modern jets by their distinctive features.' },
-  { id: 'wwii', label: 'WWII', title: 'WWII Warbirds', description: 'Explore the legendary aircraft of the Second World War.' },
-  { id: 'cold', label: 'Cold War', title: 'Cold War Icons', description: 'Test your knowledge of the aircraft that defined the jet age.' }
+  { id: 'jets', title: 'Jets', description: 'Identify military jets by their distinctive shapes.', cover: ['f16'] },
+  { id: 'helicopters', title: 'Helicopters', description: 'Recognize military helicopters from photos.', cover: ['ah64'] },
+  { id: 'mix', title: 'Jets + Helicopters', description: 'Switch between both aircraft types in one round.', cover: ['f22', 'uh60'] }
 ];
-
-const recognitionPrompts = {
-  'F-22': 'Which jet has broad diamond-shaped wings and two outward-canted tail fins?',
-  'F-16': 'Which jet has a bubble canopy, a single tail fin, and an intake below the cockpit?',
-  'F-35': 'Which jet has two canted tail fins and just one exhaust?',
-  'F-15': 'Which jet has two upright tail fins and boxy side intakes?',
-  'A-10': 'Which jet has straight wings and engines mounted high behind the cockpit?',
-  'B-2': 'Which aircraft has a flying-wing silhouette and a sawtooth trailing edge?',
-  Supermarine: 'Which WWII fighter is famous for its elliptical wings?',
-  'P-51': 'Which WWII fighter has a prominent radiator scoop behind the cockpit?',
-  'P-38': 'Which WWII fighter has twin tail booms and a central cockpit pod?',
-  'B-17': 'Which WWII aircraft has four radial engines and a tall single tail fin?',
-  A6M: 'Which WWII fighter pairs a rounded radial-engine cowling with gently tapered wings?',
-  'P-40': 'Which WWII fighter is recognizable by its deep chin intake?',
-  'SR-71': 'Which aircraft has a long pointed nose and large nacelles on a delta wing?',
-  'U-2': 'Which reconnaissance aircraft has exceptionally long, glider-like wings?',
-  'F-4': 'Which jet has upturned wing tips and downward-angled tailplanes?',
-  'F-86': 'Which early swept-wing jet has an oval intake in its nose?',
-  'F-104': 'Which jet has unusually short wings and a high T-tail?',
-  'B-52': 'Which aircraft has eight engines in four underwing pods?'
-};
 
 const timeChoices = [10, 15, 20, 30, 45, 60];
 const main = document.querySelector('#main');
-const storageKey = 'flightdeck.quizzes.v1';
+const storageKey = 'flightdeck.quizzes.v2';
 let saved = readSaved();
 let view = '';
 let game;
 let timer;
 let draft;
-let filter = 'all';
+let photoTimeout;
 
 function readSaved() {
   try {
@@ -109,17 +61,37 @@ function shuffle(items) {
   return output;
 }
 
-function fullName(name, code) {
-  return code === 'Supermarine' ? name : code + ' ' + name;
+function getAircraft(topic) {
+  return topic === 'mix' ? aircraft : aircraft.filter(item => item.type === topic);
+}
+
+function safePhoto(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function questionPhoto(question) {
+  const builtIn = aircraft.find(item => item.id === question.photoId);
+  return builtIn ? { src: builtIn.photo, credit: builtIn.credit } : { src: safePhoto(question.photoUrl) };
 }
 
 function makeQuestions(topic, count) {
-  const inventory = topic === 'mix' ? Object.values(aircraft).flat() : aircraft[topic];
-  return shuffle(inventory).slice(0, count).map(([name, code, note]) => {
-    const answer = fullName(name, code);
-    const alternatives = shuffle(inventory.filter(([, other]) => other !== code)).slice(0, 3);
-    const choices = shuffle([answer, ...alternatives.map(([otherName, otherCode]) => fullName(otherName, otherCode))]);
-    return { prompt: recognitionPrompts[code], choices, correct: choices.indexOf(answer), note, time: 20 };
+  const inventory = getAircraft(topic);
+  let lineup = shuffle(inventory);
+  if (topic === 'mix') {
+    const jets = shuffle(getAircraft('jets'));
+    const helicopters = shuffle(getAircraft('helicopters'));
+    const pairs = jets.flatMap((jet, index) => shuffle([jet, helicopters[index]]));
+    lineup = shuffle(pairs.slice(0, count));
+  }
+  return lineup.slice(0, count).map(item => {
+    const alternatives = shuffle(getAircraft(item.type).filter(other => other.id !== item.id)).slice(0, 3);
+    const choices = shuffle([item.name, ...alternatives.map(other => other.name)]);
+    return { photoId: item.id, choices, correct: choices.indexOf(item.name), note: item.note, time: 20 };
   });
 }
 
@@ -129,6 +101,7 @@ function action(label, name, className = 'subtle', symbol, id) {
 
 function switchView(name) {
   clearInterval(timer);
+  clearTimeout(photoTimeout);
   view = name;
   document.querySelectorAll('.nav-tab').forEach(button => {
     const active = name === button.dataset.action;
@@ -156,16 +129,11 @@ function renderHome(focus = true) {
 }
 
 function showCards() {
-  main.querySelectorAll('[data-filter]').forEach(button => {
-    const selected = filter === button.dataset.filter;
-    button.classList.toggle('selected', selected);
-    button.setAttribute('aria-pressed', selected);
-  });
-  main.querySelector('#cards').innerHTML = themes.filter(theme => filter === 'all' || filter === theme.id).map(theme => `
+  main.querySelector('#cards').innerHTML = themes.map(theme => `
     <article class="card">
-      <div class="card-image ${theme.id}"><span class="category">${theme.label.toUpperCase()}</span></div>
+      <div class="card-image ${theme.id}">${theme.cover.map(id => `<img src="${escapeHtml(aircraft.find(item => item.id === id).photo)}" referrerpolicy="no-referrer" alt="">`).join('')}</div>
       <div class="card-body"><h3>${theme.title}</h3><p>${theme.description}</p>
-        <div class="card-bottom"><span class="meta">${icon('list')} ${aircraft[theme.id].length} questions</span>
+        <div class="card-bottom"><span class="meta">${icon('list')} ${getAircraft(theme.id).length} questions</span>
         ${action('Play quiz', 'play', 'subtle', 'play', theme.id)}</div>
       </div>
     </article>`).join('');
@@ -179,19 +147,48 @@ function startQuiz(quiz) {
 
 function renderQuestion() {
   clearInterval(timer);
+  clearTimeout(photoTimeout);
   game.locked = false;
+  game.deadline = 0;
   const question = game.quiz.questions[game.index];
-  game.deadline = Date.now() + question.time * 1000;
+  const photo = questionPhoto(question);
   main.innerHTML = `<section class="workspace">
     ${action('Exit quiz', 'exit')}
-    <div class="game-top"><strong>QUESTION ${game.index + 1} / ${game.quiz.questions.length}</strong><span class="meta">${game.score.toLocaleString()} pts</span><span class="timer" id="timer" aria-label="Time remaining"></span></div>
+    <div class="game-top"><strong>QUESTION ${game.index + 1} / ${game.quiz.questions.length}</strong><span class="meta">${game.score.toLocaleString()} pts</span><span class="timer" id="timer" aria-label="Time remaining">–</span></div>
     <div class="track" aria-hidden="true"><div id="bar"></div></div>
-    <div class="panel game-question"><div class="eyebrow">${escapeHtml(game.quiz.title)}</div><h1>${escapeHtml(question.prompt)}</h1></div>
-    <div class="answers">${question.choices.map((choice, index) => `<button class="answer" data-action="answer" data-index="${index}"><span aria-hidden="true">${'ABCD'[index]}</span>${escapeHtml(choice)}</button>`).join('')}</div>
+    <div class="panel game-question"><div class="eyebrow">${escapeHtml(game.quiz.title)}</div><h1>What is this?</h1>
+      <div class="quiz-photo"><img id="question-photo" hidden alt="Aircraft to identify" referrerpolicy="no-referrer">
+        <p id="photo-status" role="status">Loading photo…</p>
+        <div id="photo-controls" class="toolbar" hidden>${action('Retry photo', 'retry-photo')}${action('Skip question', 'skip-photo')}</div>
+      </div></div>
+    <div class="answers">${question.choices.map((choice, index) => `<button class="answer" data-action="answer" data-index="${index}" disabled><span aria-hidden="true">${'ABCD'[index]}</span>${escapeHtml(choice)}</button>`).join('')}</div>
     <div id="feedback" class="panel feedback" hidden></div></section>`;
   focusHeading();
-  updateTimer();
-  timer = setInterval(updateTimer, 150);
+  const image = main.querySelector('#question-photo');
+  let settled = false;
+  function showPhoto() {
+    if (settled || !image.isConnected) return;
+    settled = true;
+    clearTimeout(photoTimeout);
+    image.hidden = false;
+    main.querySelector('#photo-status').hidden = true;
+    main.querySelectorAll('.answer').forEach(button => { button.disabled = false; });
+    game.deadline = Date.now() + question.time * 1000;
+    updateTimer();
+    timer = setInterval(updateTimer, 150);
+  }
+  function photoFailed() {
+    if (settled || !image.isConnected) return;
+    settled = true;
+    clearTimeout(photoTimeout);
+    main.querySelector('#photo-status').textContent = 'The photo could not load.';
+    main.querySelector('#photo-controls').hidden = false;
+  }
+  image.addEventListener('load', showPhoto, { once: true });
+  image.addEventListener('error', photoFailed, { once: true });
+  photoTimeout = setTimeout(photoFailed, 12000);
+  if (photo.src) image.src = photo.src;
+  else photoFailed();
 }
 
 function remaining() {
@@ -207,7 +204,7 @@ function updateTimer() {
 }
 
 function answerQuestion(index) {
-  if (game.locked) return;
+  if (game.locked || !game.deadline) return;
   const time = remaining();
   if (!time) index = -1;
   game.locked = true;
@@ -234,10 +231,12 @@ function answerQuestion(index) {
   });
 
   const feedback = main.querySelector('#feedback');
+  const { credit } = questionPhoto(question);
   feedback.hidden = false;
   feedback.innerHTML = `<h2 tabindex="-1">${correct ? 'Correct! +' + points : index < 0 ? 'Time’s up' : 'Incorrect'}</h2>
     ${correct ? '' : `<p><strong>Correct answer</strong> · ${escapeHtml(question.choices[question.correct])}</p>`}
     <p><strong>Recognition clue</strong> · ${escapeHtml(question.note)}</p>
+    ${credit ? `<p class="photo-credit"><a href="${escapeHtml(credit)}" target="_blank" rel="noopener noreferrer">Photo credit</a></p>` : ''}
     ${action(game.index + 1 === game.quiz.questions.length ? 'See results' : 'Next question', 'next', 'primary')}`;
   feedback.querySelector('h2').focus();
 }
@@ -250,15 +249,15 @@ function renderResults() {
       <div class="stats"><div class="stat"><b>${game.score.toLocaleString()}</b>Total points</div><div class="stat"><b>${correct} / ${game.history.length}</b>Correct answers</div></div>
       <div class="toolbar">${action('Play again', 'replay', 'primary', 'play')}${game.quiz.editorPreview ? action('Back to editor', 'back-editor') : action('Explore quizzes', 'home')}</div>
     </div>
-    <ol class="review">${game.history.map(({ question, index, correct }) => `<li><strong>${escapeHtml(question.prompt)}</strong>
-      <p>${correct ? 'Correct' : index < 0 ? 'Time expired' : 'You chose ' + escapeHtml(question.choices[index])} · ${escapeHtml(question.choices[question.correct])}</p>
+    <ol class="review">${game.history.map(({ question, index, correct }, position) => `<li><strong>Question ${position + 1} · ${escapeHtml(question.choices[question.correct])}</strong>
+      <p>${correct ? 'Correct' : index === -2 ? 'Photo unavailable' : index < 0 ? 'Time expired' : 'You chose ' + escapeHtml(question.choices[index])}</p>
       <p>${escapeHtml(question.note)}</p></li>`).join('')}</ol>
     </section>`;
   focusHeading();
 }
 
 function emptyQuestion() {
-  return { prompt: '', choices: ['', '', '', ''], correct: 0, note: '', time: 20 };
+  return { photoId: '', photoUrl: '', choices: ['', '', '', ''], correct: 0, note: '', time: 20 };
 }
 
 function openEditor(quiz) {
@@ -270,11 +269,11 @@ function openEditor(quiz) {
 function renderEditor(focus = false) {
   main.innerHTML = `<section class="workspace">
     <div class="view-head"><div><h1 class="view-title">${draft.id ? 'Edit quiz' : 'Create a quiz'}</h1>
-    <p class="lede">Generate a round from the aircraft library or write your own questions.</p></div></div>
+    <p class="lede">Generate a photo quiz or choose pictures and write your own answers.</p></div></div>
     <div class="panel"><h2>Generate questions</h2>
       <div class="editor-grid">
-        <label class="field">Topic<select id="topic"><option value="mix">All eras</option>${themes.map(theme => `<option value="${theme.id}">${theme.title}</option>`).join('')}</select></label>
-        <label class="field">Questions<select id="count"><option value="4">4</option><option value="6" selected>6</option><option value="10">10</option><option value="18">18</option></select></label>
+        <label class="field">Topic<select id="topic">${[themes[2], themes[0], themes[1]].map(theme => `<option value="${theme.id}">${theme.title}</option>`).join('')}</select></label>
+        <label class="field">Questions<select id="count"><option value="4">4</option><option value="6" selected>6</option><option value="8">8</option><option value="12">12</option></select></label>
       </div><div class="form-actions">${action('Add generated questions', 'generate', 'secondary', 'plus')}</div>
     </div>
     <form id="editor">
@@ -292,7 +291,13 @@ function renderEditor(focus = false) {
 function renderQuestionEditor(question, index) {
   return `<section class="question-editor" data-question="${index}">
     <div class="question-head"><h2>Question ${index + 1}</h2>${draft.questions.length > 1 ? action('Remove', 'remove', 'subtle', 'x', String(index)) : ''}</div>
-    <label class="field">Question<input class="prompt" required maxlength="200" value="${escapeHtml(question.prompt)}"></label>
+    <div class="editor-grid">
+      <label class="field">Aircraft photo<select class="photo-id">
+        <option value="">Use an image URL</option>
+        ${aircraft.map(item => `<option value="${item.id}" ${item.id === question.photoId ? 'selected' : ''}>${item.name}</option>`).join('')}
+      </select></label>
+      <label class="field photo-url-field" ${question.photoId ? 'hidden' : ''}>Image URL<input type="url" class="photo-url" maxlength="1600" placeholder="https://…" value="${escapeHtml(question.photoUrl)}" ${question.photoId ? 'disabled' : 'required'}></label>
+    </div>
     <fieldset><legend>Answers · Select the correct one</legend><div class="editor-grid">
     ${question.choices.map((choice, option) => `<div class="edit-option">
       <input type="radio" name="correct-${index}" value="${option}" aria-label="Mark answer ${'ABCD'[option]} correct" ${question.correct === option ? 'checked' : ''}>
@@ -308,7 +313,8 @@ function captureDraft() {
   const form = main.querySelector('#editor');
   draft.title = form.elements.title.value.trim();
   draft.questions = Array.from(form.querySelectorAll('[data-question]'), section => ({
-    prompt: section.querySelector('.prompt').value.trim(),
+    photoId: section.querySelector('.photo-id').value,
+    photoUrl: section.querySelector('.photo-url').value.trim(),
     choices: Array.from(section.querySelectorAll('.choice'), input => input.value.trim()),
     correct: Number(section.querySelector('input[type="radio"]:checked').value),
     note: section.querySelector('.note').value.trim(),
@@ -333,11 +339,20 @@ function renderSaved(message = '') {
 }
 
 main.addEventListener('change', event => {
-  if (event.target.id !== 'topic') return;
-  const count = main.querySelector('#count');
-  const maximum = event.target.value === 'mix' ? 18 : aircraft[event.target.value].length;
-  Array.from(count.options).forEach(option => { option.disabled = Number(option.value) > maximum; });
-  if (Number(count.value) > maximum) count.value = String(maximum);
+  if (event.target.matches('.photo-id')) {
+    const field = event.target.closest('.question-editor').querySelector('.photo-url-field');
+    const useLibrary = Boolean(event.target.value);
+    field.hidden = useLibrary;
+    const input = field.querySelector('input');
+    input.disabled = useLibrary;
+    input.required = !useLibrary;
+  }
+  if (event.target.id === 'topic') {
+    const count = main.querySelector('#count');
+    const maximum = getAircraft(event.target.value).length;
+    Array.from(count.options).forEach(option => { option.disabled = Number(option.value) > maximum; });
+    if (Number(count.value) > maximum) count.value = String(maximum);
+  }
 });
 
 main.addEventListener('submit', event => {
@@ -345,8 +360,8 @@ main.addEventListener('submit', event => {
   event.preventDefault();
   captureDraft();
   const message = main.querySelector('#editor-message');
-  if (!draft.title || draft.questions.some(q => !q.prompt || !q.note || q.choices.some(choice => !choice))) {
-    message.textContent = 'Complete the title, questions, answers, and recognition clues.';
+  if (!draft.title || draft.questions.some(q => !questionPhoto(q).src || !q.note || q.choices.some(choice => !choice))) {
+    message.textContent = 'Enter a title, a library photo or HTTPS image URL, four answers, and a recognition clue for each question.';
     return;
   }
   if (draft.questions.some(q => new Set(q.choices.map(choice => choice.toLowerCase())).size !== 4)) {
@@ -370,11 +385,6 @@ main.addEventListener('submit', event => {
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.filter) {
-    filter = button.dataset.filter;
-    showCards();
-    return;
-  }
   const { action: task, id, index } = button.dataset;
   const quiz = id ? saved.find(record => record.id === id) : null;
   switch (task) {
@@ -395,15 +405,17 @@ document.addEventListener('click', event => {
       break;
     case 'play': {
       const theme = themes.find(entry => entry.id === id);
-      startQuiz({ title: theme?.title || 'Aircraft Mix', questions: makeQuestions(id, id === 'mix' ? 8 : 6) });
+      if (theme) startQuiz({ title: theme.title, questions: makeQuestions(id, getAircraft(id).length) });
       break;
     }
     case 'answer': answerQuestion(Number(index)); break;
-    case 'next':
-      game.index++;
-      if (game.index >= game.quiz.questions.length) renderResults();
-      else renderQuestion();
+    case 'retry-photo': renderQuestion(); break;
+    case 'skip-photo':
+      if (game.deadline || main.querySelector('#photo-controls').hidden) break;
+      game.history.push({ question: game.quiz.questions[game.index], index: -2, correct: false });
+      advanceQuestion();
       break;
+    case 'next': advanceQuestion(); break;
     case 'replay': startQuiz(game.quiz); break;
     case 'exit':
       if (game.quiz.editorPreview) openEditor(game.quiz);
@@ -417,31 +429,37 @@ document.addEventListener('click', event => {
       const count = Number(main.querySelector('#count').value);
       const generated = makeQuestions(topic, count);
       const first = draft.questions[0];
-      if (draft.questions.length === 1 && !first.prompt && !first.note && first.choices.every(choice => !choice)) draft.questions = [];
+      if (draft.questions.length === 1 && !first.photoId && !first.photoUrl && !first.note && first.choices.every(choice => !choice)) draft.questions = [];
       draft.questions.push(...generated);
-      if (!draft.title) draft.title = themes.find(theme => theme.id === topic)?.title || 'Aircraft Mix';
+      if (!draft.title) draft.title = themes.find(theme => theme.id === topic)?.title || 'Jets + Helicopters';
       renderEditor();
       main.querySelector('#editor-message').textContent = generated.length + ' questions added.';
-      main.querySelector('[data-question="' + (draft.questions.length - generated.length) + '"] .prompt').focus();
+      main.querySelector('[data-question="' + (draft.questions.length - generated.length) + '"] .photo-id').focus();
       break;
     }
     case 'add':
       captureDraft();
       draft.questions.push(emptyQuestion());
       renderEditor();
-      main.querySelector('[data-question="' + (draft.questions.length - 1) + '"] .prompt').focus();
+      main.querySelector('[data-question="' + (draft.questions.length - 1) + '"] .photo-id').focus();
       break;
     case 'remove':
       captureDraft();
       draft.questions.splice(Number(id), 1);
       renderEditor();
-      main.querySelector('[data-question="' + Math.min(Number(id), draft.questions.length - 1) + '"] .prompt').focus();
+      main.querySelector('[data-question="' + Math.min(Number(id), draft.questions.length - 1) + '"] .photo-id').focus();
       break;
   }
 });
 
+function advanceQuestion() {
+  game.index++;
+  if (game.index >= game.quiz.questions.length) renderResults();
+  else renderQuestion();
+}
+
 document.addEventListener('keydown', event => {
-  if (view === 'game' && !game.locked && !event.altKey && !event.ctrlKey && !event.metaKey && /^[1-4]$/.test(event.key)) {
+  if (view === 'game' && game.deadline && !game.locked && !event.altKey && !event.ctrlKey && !event.metaKey && /^[1-4]$/.test(event.key)) {
     answerQuestion(Number(event.key) - 1);
   }
 });
