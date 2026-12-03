@@ -46,6 +46,7 @@ let view = '';
 let game;
 let draft;
 let photoTimeout;
+const photoRotation = new Map();
 
 function readProgress() {
   const clean = { answered: 0, correct: 0, missed: [], seen: [] };
@@ -127,9 +128,20 @@ function safePhoto(value) {
 }
 
 function questionPhoto(question) {
-  const alternate = question.useAlternatePhoto && alternateJetPhotos[question.photoId];
+  const alternate = alternateJetPhotos[question.photoId]?.[question.photoVariant - 1];
   const photo = alternate || byId.get(question.photoId);
   return photo ? { src: photo.photo, credit: photo.credit, attribution: photo.attribution, licenseUrl: photo.licenseUrl } : { src: safePhoto(question.photoUrl) };
+}
+
+function nextPhotoVariant(id) {
+  const alternatePhotos = alternateJetPhotos[id];
+  if (!alternatePhotos) return 0;
+  let variants = photoRotation.get(id);
+  if (!variants?.length) {
+    variants = shuffle(Array.from({ length: alternatePhotos.length + 1 }, (_, index) => index));
+    photoRotation.set(id, variants);
+  }
+  return variants.pop();
 }
 
 function photoCredit(item) {
@@ -401,7 +413,7 @@ function startPractice(title, topic, pool = getAircraft(topic)) {
   const limit = standardRound && topic !== usRussianTheme.id ? Math.min(roundLength, pool.length) : pool.length;
   const questions = makeQuestions(topic, limit, pool, standardRound);
   for (const question of questions) {
-    if (alternateJetPhotos[question.photoId]) question.useAlternatePhoto = Math.random() < 0.5;
+    question.photoVariant = nextPhotoVariant(question.photoId);
   }
   startQuiz({ title, topic, pool, track: true, questions });
 }
